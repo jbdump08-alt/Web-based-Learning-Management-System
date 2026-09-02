@@ -1,0 +1,285 @@
+/* Imported Elmz design tokens */
+:root {
+  --primary-blue: #003d82;
+  --light-blue: #1e5a96;
+  --accent-yellow: #ffc107;
+  --light-yellow: #fff3cd;
+  --dark-gray: #2c3e50;
+  --light-gray: #f8f9fa;
+  --success: #28a745;
+  --danger: #dc3545;
+  --warning: #fd7e14;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  background-color: var(--light-gray);
+  background-image: none !important;
+  color: var(--dark-gray);
+  line-height: 1.6;
+}
+
+.navbar {
+  background: linear-gradient(135deg, var(--primary-blue) 0%, var(--light-blue) 100%);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+  padding: 1rem 2rem;
+}
+
+.navbar-brand {
+  font-weight: 700;
+  font-size: 1.8rem;
+  color: var(--accent-yellow) !important;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.3);
+  text-decoration: none;
+}
+
+.brand-logo {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+  vertical-align: middle;
+}
+
+.login-logo,
+.register-logo {
+  width: 120px;
+  height: 120px;
+  object-fit: contain;
+  border-radius: 50%;
+}
+
+.nav-link {
+  color: white !important;
+  margin-left: 1.5rem;
+  font-weight: 500;
+  transition: all 0.3s ease;
+}
+
+.nav-link:hover {
+  color: var(--accent-yellow) !important;
+}
+
+.page-container {
+  flex: 1;
+  padding: 3rem 0;
+}
+
+.page-container:has(.dashboard-layout),
+.page-container:has(.instructor-dashboard-shell),
+.page-container:has(.student-dashboard-shell) {
+  padding: 0;
+}
+
+.page-container:has(.dashboard-layout) > .container,
+.page-container:has(.instructor-dashboard-shell) > .container,
+.page-container:has(.student-dashboard-shell) > .container {
+  max-width: none;
+  padding: 0;
+}
+
+.form-container,
+.dashboard-card {
+  background: white;
+  border-radius: 10px;
+  padding: 3rem;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
+}
+
+.name-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.btn-yellow {
+  background-color: var(--accent-yellow);
+  color: var(--primary-blue);
+  border: none;
+}
+
+.btn-yellow:hover {
+  background-color: #ffb300;
+  transform: translateY(-3px);
+  box-shadow: 0 8px 20px rgba(255, 193, 7, 0.3);
+}
+
+.btn-outline-yellow {
+  border: 2px solid var(--accent-yellow);
+  color: var(--accent-yellow);
+  background-color: transparent;
+}
+
+.btn-outline-yellow:hover {
+  background-color: var(--accent-yellow);
+  color: var(--primary-blue);
+}
+
+.form-title {
+  color: var(--primary-blue);
+  font-weight: 700;
+  font-size: 2rem;
+  margin-bottom: 1rem;
+  text-align: center;
+  position: relative;
+  padding-bottom: 1rem;
+}
+
+.form-title::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 60px;
+  height: 3px;
+  background: linear-gradient(to right, var(--primary-blue), var(--accent-yellow));
+}
+
+.form-subtitle {
+  text-align: center;
+  color: #666;
+  margin-bottom: 2rem;
+  font-size: 0.95rem;
+}
+
+.form-label {
+  color: var(--primary-blue);
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+}
+
+.form-control {
+  border: 2px solid #e0e0e0;
+  border-radius: 12px;
+  padding: 0.75rem 1rem;
+  padding-right: 3rem;
+  font-size: 1rem;
+  transition: all 0.3s ease;
+}
+
+.form-control:focus {
+  border-color: var(--accent-yellow);
+  box-shadow: 0 0 0 0.2rem rgba(255, 193, 7, 0.25);
+}
+
+.password-wrapper {
+  position: relative;
+}
+
+.password-input-wrapper {
+  position: relative;
+}
+
+.password-toggle {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  color: var(--primary-blue);
+  cursor: pointer;
+  font-size: 1.2rem;
+  z-index: 2;
+}
+
+.password-toggle:hover {
+  color: var(--accent-yellow);
+}
+
+footer {
+  background: #003f88;
+  color: #fff;
+  text-align: center;
+  padding: 1rem 0;
+}
+
+.sidebar-toggle {
+  display: none;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.75rem 1rem;
+  border: 0;
+  background: var(--primary-blue);
+  color: #fff;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sidebar-toggle:hover,
+.sidebar-toggle:focus-visible {
+  background: var(--light-blue);
+}
+
+.password-strength {
+  font-size: 0.92rem;
+  line-height: 1.6;
+}
+
+.password-strength div {
+  transition: color 0.2s ease;
+}
+
+@media(max-width:768px) {
+  .navbar {
+    padding: 1rem;
+  }
+
+  .form-container,
+  .dashboard-card {
+    padding: 2rem;
+  }
+
+  .name-fields {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .sidebar-toggle {
+    display: flex;
+  }
+
+  [data-dashboard-shell] {
+    display: block !important;
+  }
+
+  [data-dashboard-shell] > .sidebar {
+    display: none;
+    width: 100%;
+    min-height: auto;
+    position: static;
+  }
+
+  [data-dashboard-shell].sidebar-open > .sidebar {
+    display: block;
+  }
+}
+
+@media (min-width: 769px) and (max-width: 1024px) {
+  .sidebar-toggle {
+    display: flex;
+  }
+
+  [data-dashboard-shell] {
+    display: block !important;
+  }
+
+  [data-dashboard-shell] > .sidebar {
+    display: none;
+    width: 100%;
+    min-height: auto;
+    position: static;
+  }
+
+  [data-dashboard-shell].sidebar-open > .sidebar {
+    display: block;
+  }
+}

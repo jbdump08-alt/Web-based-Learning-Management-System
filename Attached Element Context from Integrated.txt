@@ -1,0 +1,83 @@
+Attached Element Context from Integrated Browser
+
+Element: h2.form-title
+
+URL: http://127.0.0.1:8000/register
+
+HTML Path: main.page-container > div.container > div.container.py-5 > div.row.justify-content-center > div.col-lg-6 > div.form-container > h2.form-title
+
+Outer HTML:
+```html
+<h2 class="form-title">Registration</h2>
+```
+
+Dimensions:
+- top: 156px
+- left: 146px
+- width: 576px
+- height: 70px
+
+CSS:
+```css
+*, ::after, ::before { box-sizing:border-box }
+* { margin: 0;
+  padding: 0;
+  box-sizing: border-box; }
+.h1, .h2, .h3, .h4, .h5, .h6, h1, h2, h3, h4, h5, h6 { margin-top:0;margin-bottom:.5rem;font-weight:500;line-height:1.2;color:var(--bs-heading-color) }
+.h2, h2 { font-size:calc(1.325rem + .9vw) }
+.form-title { color: var(--primary-blue);
+  font-weight: 700;
+  font-size: 2rem;
+  margin-bottom: 1rem;
+  text-align: center;
+  position: relative;
+  padding-bottom: 1rem; }
+
+/* Pseudo-elements */
+.form-title::after { content: '';
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 60px;
+  height: 3px;
+  background: linear-gradient(to right, var(--primary-blue), var(--accent-yellow)); }
+
+/* Inherited */
+body { font-family:var(--bs-body-font-family); font-size:var(--bs-body-font-size); font-weight:var(--bs-body-font-weight); line-height:var(--bs-body-line-height); color:var(--bs-body-color); text-align:var(--bs-body-text-align) }
+body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; color: var(--dark-gray); line-height: 1.6 }
+
+/* Resolved values */
+margin: 0px 0px 16px;
+padding: 0px 0px 16px;
+bottom: 0px;
+box-sizing: border-box;
+color: rgb(0, 61, 130);
+content: normal;
+display: block;
+font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+font-size: 32px;
+font-weight: 700;
+height: 54.4px;
+left: 0px;
+line-height: 38.4px;
+margin-block-end: 16px /*UA*/;
+margin-block-start: 0px /*UA*/;
+margin-inline-end: 0px /*UA*/;
+margin-inline-start: 0px /*UA*/;
+position: relative;
+text-align: center;
+transform: none;
+unicode-bidi: isolate /*UA*/;
+width: 576px;
+
+/* CSS variables */
+--bs-body-font-weight: 400;
+--bs-body-line-height: 1.5;
+--primary-blue: #003d82;
+--accent-yellow: #ffc107;
+--bs-body-font-size: 1rem;
+--bs-body-font-family: system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue","Noto Sans","Liberation Sans",Arial,sans-serif,"Apple Color Emoji","Segoe UI Emoji","Segoe UI Symbol","Noto Color Emoji";
+--dark-gray: #2c3e50;
+--bs-body-color: #212529;
+```
