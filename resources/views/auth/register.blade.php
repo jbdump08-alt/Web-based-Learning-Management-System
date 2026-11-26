@@ -127,7 +127,6 @@
                         <select id="role" name="role" class="form-select" required>
                             <option value="student" {{ old('role') === 'student' ? 'selected' : '' }}>Student</option>
                             <option value="instructor" {{ old('role') === 'instructor' ? 'selected' : '' }}>Instructor</option>
-                            <option value="admin" {{ old('role') === 'admin' ? 'selected' : '' }}>School Administrator</option>
                         </select>
                     </div>
 

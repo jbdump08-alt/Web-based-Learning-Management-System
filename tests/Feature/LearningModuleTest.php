@@ -30,9 +30,9 @@ class LearningModuleTest extends TestCase
                 ->assertSee('aria-controls="instructor-sidebar"', false)
                 ->assertSee('fas fa-bars', false)
                 ->assertDontSee('value="INTRODUCTION"', false)
-                ->assertSee('>Competency 1</option>', false)
-                ->assertSee('>Competency 2</option>', false)
-                ->assertSee('>Competency 3</option>', false)
+                ->assertSee('>1. Prepare espresso</option>', false)
+                ->assertSee('>2. Texture milk</option>', false)
+                ->assertSee('>1. Clean bar area</option>', false)
                 ->assertDontSee('value="beginner"', false)
                 ->assertDontSee('>Intermediate</option>', false);
         }
@@ -42,10 +42,13 @@ class LearningModuleTest extends TestCase
     {
         $instructor = User::factory()->create(['role' => 'instructor']);
         $anotherInstructor = User::factory()->create(['role' => 'instructor']);
+        $qualification = $this->createQualification($instructor);
+        $otherQualification = $this->createQualification($anotherInstructor);
         $ownModule = LearningModule::create([
             'user_id' => $instructor->id,
+            'instructor_course_editor_section_id' => $qualification->id,
             'name' => 'My Bar Course',
-            'type' => 'beginner',
+            'type' => 'BASIC COMPETENCIES',
             'description' => 'Instructor-owned course.',
             'file_path' => 'modules/my-bar-course.pdf',
             'original_filename' => 'my-bar-course.pdf',
@@ -58,20 +61,22 @@ class LearningModuleTest extends TestCase
         ]);
         $otherModule = LearningModule::create([
             'user_id' => $anotherInstructor->id,
+            'instructor_course_editor_section_id' => $otherQualification->id,
             'name' => 'Other Instructor Course',
-            'type' => 'advanced',
+            'type' => 'CORE COMPETENCIES',
             'description' => 'Private course.',
             'file_path' => 'modules/private-course.pdf',
             'original_filename' => 'private-course.pdf',
         ]);
-        $this->assertSame('Competency 1', $ownModule->type_label);
-        $this->assertSame('Competency 3', $otherModule->type_label);
+        $this->assertSame('1. Prepare espresso', $ownModule->type_label);
+        $this->assertSame('4. Perform basic maintenance of machine and equipment', $otherModule->type_label);
 
         $response = $this->actingAs($instructor)->get(route('dashboard.instructor'));
         $response
             ->assertOk()
-            ->assertSee('data-instructor-open-module-page="basic"', false)
-            ->assertSee('data-instructor-module-page="basic"', false)
+            ->assertSee('data-instructor-open-qualification="' . $qualification->id . '"', false)
+            ->assertSee('data-instructor-open-module-page="custom-' . $qualification->id . '-competency-prepare-espresso"', false)
+            ->assertSee('data-instructor-module-page="custom-' . $qualification->id . '-competency-prepare-espresso"', false)
             ->assertSee('data-instructor-back-module-list', false)
             ->assertSee('fas fa-arrow-left', false)
             ->assertDontSee('module-page-cover', false)
@@ -191,7 +196,7 @@ class LearningModuleTest extends TestCase
             ->assertSee('data-pdf-previous', false)
             ->assertSee('data-pdf-completion-notice', false)
             ->assertSee('data-finish-topic', false)
-            ->assertSee('data-completion-url="' . route('dashboard.student.topics.complete', $topic) . '"', false)
+            ->assertSee('data-completion-url="' . route('dashboard.student.topics.complete', $topic, false) . '"', false)
             ->assertSee('data-pdf-download', false)
             ->assertSee('Download PDF', false);
         $this->assertMatchesRegularExpression('/<button[^>]*data-finish-topic[^>]*hidden[^>]*>/', $studentDashboard->getContent());
@@ -707,7 +712,7 @@ class LearningModuleTest extends TestCase
         Storage::disk('public')->assertExists($module->file_path);
         $this->assertSame('lesson-one.pdf', $module->original_filename);
         $this->assertSame('pdf', $module->content_type);
-        $this->assertSame('Competency 1', $module->type_label);
+        $this->assertSame('1. Prepare espresso', $module->type_label);
         $this->assertSame($qualification->id, $module->instructor_course_editor_section_id);
     }
 

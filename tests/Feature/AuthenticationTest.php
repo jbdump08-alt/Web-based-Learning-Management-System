@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Support\Facades\Hash;
@@ -238,11 +239,13 @@ class AuthenticationTest extends TestCase
             ->assertSee("'pointerdown', 'keydown', 'scroll'", false);
     }
 
-    public function test_school_admin_can_register(): void
+    public function test_public_registration_cannot_create_an_administrator(): void
     {
-        $this->get(route('register'));
+        $this->get(route('register'))
+            ->assertOk()
+            ->assertDontSee('<option value="admin"', false);
 
-        $response = $this->post(route('register'), [
+        $response = $this->from(route('register'))->post(route('register'), [
             'name' => 'School Administrator',
             'email' => 'school-admin@example.com',
             'role' => 'admin',
@@ -252,14 +255,88 @@ class AuthenticationTest extends TestCase
             'captcha_answer' => session('registration_captcha'),
         ]);
 
-        $response->assertRedirect(route('login'));
-        $response->assertSessionHas('success', 'Registration successful. Please log in.');
+        $response->assertRedirect(route('register'));
+        $response->assertSessionHasErrors('role');
         $this->assertGuest();
-        $this->assertDatabaseHas('users', [
+        $this->assertDatabaseMissing('users', [
             'email' => 'school-admin@example.com',
             'role' => 'admin',
-            'is_approved' => true,
         ]);
+    }
+
+    public function test_admin_command_creates_an_admin_with_a_hashed_password(): void
+    {
+        $this->artisan('lms:create-admin')
+            ->expectsQuestion('Administrator name', 'School Administrator')
+            ->expectsQuestion('Administrator email', 'ADMIN@example.com')
+            ->expectsQuestion('Administrator password', 'SecurePassword1!')
+            ->expectsQuestion('Confirm administrator password', 'SecurePassword1!')
+            ->assertSuccessful();
+
+        $admin = User::where('email', 'admin@example.com')->firstOrFail();
+        $this->assertSame('admin', $admin->role);
+        $this->assertTrue($admin->is_active);
+        $this->assertTrue($admin->is_approved);
+        $this->assertTrue(Hash::check('SecurePassword1!', $admin->password));
+    }
+
+    public function test_admin_command_rejects_duplicate_email(): void
+    {
+        User::factory()->create(['email' => 'existing@example.com']);
+
+        $this->artisan('lms:create-admin')
+            ->expectsQuestion('Administrator name', 'School Administrator')
+            ->expectsQuestion('Administrator email', 'existing@example.com')
+            ->expectsQuestion('Administrator password', 'SecurePassword1!')
+            ->expectsQuestion('Confirm administrator password', 'SecurePassword1!')
+            ->assertFailed();
+
+        $this->assertSame(1, User::where('email', 'existing@example.com')->count());
+    }
+
+    public function test_admin_command_rejects_weak_password(): void
+    {
+        $this->artisan('lms:create-admin')
+            ->expectsQuestion('Administrator name', 'School Administrator')
+            ->expectsQuestion('Administrator email', 'new-admin@example.com')
+            ->expectsQuestion('Administrator password', 'password')
+            ->expectsQuestion('Confirm administrator password', 'password')
+            ->assertFailed();
+
+        $this->assertDatabaseMissing('users', ['email' => 'new-admin@example.com']);
+    }
+
+    public function test_admin_command_rejects_mismatched_confirmation(): void
+    {
+        $this->artisan('lms:create-admin')
+            ->expectsQuestion('Administrator name', 'School Administrator')
+            ->expectsQuestion('Administrator email', 'new-admin@example.com')
+            ->expectsQuestion('Administrator password', 'SecurePassword1!')
+            ->expectsQuestion('Confirm administrator password', 'OtherPassword1!')
+            ->assertFailed();
+
+        $this->assertDatabaseMissing('users', ['email' => 'new-admin@example.com']);
+    }
+
+    public function test_sample_seeder_still_runs_outside_production(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $this->assertDatabaseHas('users', ['email' => 'admin@example.com', 'role' => 'admin']);
+    }
+
+    public function test_sample_seeder_refuses_to_run_in_production(): void
+    {
+        $previousEnvironment = $this->app->environment();
+        $this->app->instance('env', 'production');
+
+        try {
+            $this->expectException(\RuntimeException::class);
+            $this->expectExceptionMessage('The sample database seeder must not be run in production.');
+            $this->app->make(DatabaseSeeder::class)->run();
+        } finally {
+            $this->app->instance('env', $previousEnvironment);
+        }
     }
 
     public function test_registration_rejects_names_and_email_without_letters(): void

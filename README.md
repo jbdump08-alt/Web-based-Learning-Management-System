@@ -1,3 +1,35 @@
+# Web-based Learning Management System
+
+## Production setup
+
+Use PHP 8.2 or newer and a Laravel-compatible host. Set the website's document
+root to this project's `public` directory; do not expose the project root.
+Keep the production `.env`, database, and uploaded files outside Git.
+
+1. Install the Composer dependencies and build the frontend assets (`npm run build`)
+   in an environment with Node.js. Deploy the resulting `public/build` directory.
+2. Configure a production `.env`, including `APP_ENV=production`,
+   `APP_DEBUG=false`, the HTTPS `APP_URL`, database credentials, and mail settings.
+   Generate `APP_KEY` once for a new installation with `php artisan key:generate`.
+   Do not regenerate the key on an existing installation.
+3. Back up the database before updates, then run `php artisan migrate --force`.
+   Ensure `storage` and `bootstrap/cache` are writable, and run
+   `php artisan storage:link` to serve public uploads.
+4. Create the first administrator interactively with
+   `php artisan lms:create-admin`. The password prompts are hidden. Administrators
+   can create other administrators from the user management page. Students and
+   instructors can still register publicly.
+5. Configure HTTPS and secure session cookies (`SESSION_SECURE_COOKIE=true`).
+   Configure a queue worker for `QUEUE_CONNECTION=database`, or deliberately use
+   `QUEUE_CONNECTION=sync` if the host cannot run a worker and synchronous
+   processing is acceptable.
+
+Do not run the sample seeder in production: it creates accounts with a known
+development password. If it was run before, remove or secure those accounts.
+Back up both the database and uploaded files before deploying updates.
+
+---
+
 <p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
 
 <p align="center">

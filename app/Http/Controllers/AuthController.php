@@ -199,7 +199,7 @@ class AuthController extends Controller
                 'regex:/[0-9]/',
                 'regex:/[@$!%*#?&]/',
             ],
-            'role' => ['required', 'in:student,instructor,admin'],
+            'role' => ['required', 'in:student,instructor'],
             'captcha' => ['required', 'digits:6', 'same:captcha_answer'],
             'captcha_answer' => ['required', 'digits:6', function ($attribute, $value, $fail) {
                 if (! hash_equals((string) session('registration_captcha'), (string) $value)) {

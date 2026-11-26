@@ -17,6 +17,10 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
+        if (app()->environment('production')) {
+            throw new \RuntimeException('The sample database seeder must not be run in production. Create an administrator with php artisan lms:create-admin.');
+        }
+
         $this->createOrUpdateUser('Administrator', 'admin@example.com', 'admin');
         $this->createOrUpdateUser('Instructor User', 'instructor@example.com', 'instructor');
         $this->createOrUpdateUser('Student User', 'student@example.com', 'student');

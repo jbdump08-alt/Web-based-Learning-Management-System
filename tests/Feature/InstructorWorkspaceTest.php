@@ -99,7 +99,7 @@ class InstructorWorkspaceTest extends TestCase
             ->assertSee('data-course-editor-type-card="common"', false)
             ->assertSee('data-course-editor-type-card="core"', false)
             ->assertSee('data-module-page="custom-' . $bartendingSection->id . '-competency-clean-bar-area"', false)
-            ->assertSee('data-open-course="' . $standardModule->id . '"', false)
+            ->assertSee('data-open-module="course-' . $standardModule->id . '"', false)
             ->assertDontSee('data-instructor-panel', false)
             ->assertDontSee('readerEditToggle', false)
             ->assertDontSee('readerSaveAll', false);
@@ -312,8 +312,8 @@ class InstructorWorkspaceTest extends TestCase
         $commonCourse->update(['name' => 'Common Competencies Course', 'type' => 'intermediate']);
         $firstTopic = $course->topics()->create(['title' => 'Lesson One', 'type' => 'lesson']);
         $course->topics()->create(['title' => 'Lesson Two', 'type' => 'lesson']);
-        $course->topics()->create(['title' => 'Course Quiz', 'type' => 'quiz']);
-        $course->topics()->create(['title' => 'Course Video', 'type' => 'video']);
+        $quizTopic = $course->topics()->create(['title' => 'Course Quiz', 'type' => 'quiz']);
+        $videoTopic = $course->topics()->create(['title' => 'Course Video', 'type' => 'video']);
         StudentTopicProgress::create([
             'student_id' => $student->id,
             'learning_module_id' => $course->id,
@@ -348,10 +348,9 @@ class InstructorWorkspaceTest extends TestCase
                 ->assertSee('id="manageLevelFilter"', false)
                 ->assertSee('Common Competencies Course')
                 ->assertSee('4 topics')
-                ->assertSee('data-instructor-course-tab="quiz"', false)
-                ->assertSee('data-instructor-course-tab="videos"', false)
-                ->assertSee('data-instructor-course-panel="quiz"', false)
-                ->assertSee('data-instructor-course-panel="videos"', false)
+                ->assertSee('data-instructor-course-panel="lessons"', false)
+                ->assertSee('data-instructor-open-topic="' . $quizTopic->id . '"', false)
+                ->assertSee('data-instructor-open-topic="' . $videoTopic->id . '"', false)
                 ->assertSee('Course Quiz')
                 ->assertSee('Course Video');
         }
