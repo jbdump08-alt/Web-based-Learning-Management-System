@@ -12,12 +12,11 @@
 
             <div class="d-flex flex-wrap gap-2 mt-4">
                 <a href="{{ route('register') }}" class="btn btn-yellow btn-lg">Join the Program</a>
-                <a href="{{ route('login') }}" class="btn btn-outline-yellow btn-lg">Student Login</a>
             </div>
         </div>
         <div class="col-lg-5 text-center">
             <div class="homepage-hero-card p-4 shadow-sm bg-white rounded">
-                <img src="{{ asset('images/mainlogo.png') }}" class="img-fluid mb-3" style="max-height: 220px;" alt="Bartending NCII program logo">
+                <img src="{{ asset('images/logomain.png') }}" class="img-fluid mb-3" style="max-height: 220px;" alt="Bartending NCII LMS">
                 <h4 class="mb-2">Learn, practice, and progress</h4>
                 <p class="text-muted">Access modules, video tutorials, quizzes, and progress updates from your LMS dashboard.</p>
             </div>

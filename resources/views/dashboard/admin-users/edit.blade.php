@@ -3,7 +3,7 @@
 @section('title', 'Edit User')
 
 @section('content')
-<div class="dashboard-layout">
+<div class="dashboard-layout" data-dashboard-shell data-sidebar-toggle-external>
     @include('dashboard.sidebar')
 
     <div class="dashboard-main">
@@ -39,14 +39,24 @@
                     </select>
                 </div>
 
-                <div class="mb-3">
-                    <label class="form-label">New Password (optional)</label>
-                    <input type="password" name="password" class="form-control">
+                <div class="mb-3 password-wrapper">
+                    <label class="form-label" for="password">New Password (optional)</label>
+                    <div class="password-input-wrapper">
+                        <input type="password" id="password" name="password" class="form-control">
+                        <button type="button" class="password-toggle" onclick="togglePassword('password', this)" aria-label="Show password">
+                            <i class="fas fa-eye"></i>
+                        </button>
+                    </div>
                 </div>
 
-                <div class="mb-3">
-                    <label class="form-label">Confirm New Password</label>
-                    <input type="password" name="password_confirmation" class="form-control">
+                <div class="mb-3 password-wrapper">
+                    <label class="form-label" for="password_confirmation">Confirm New Password</label>
+                    <div class="password-input-wrapper">
+                        <input type="password" id="password_confirmation" name="password_confirmation" class="form-control">
+                        <button type="button" class="password-toggle" onclick="togglePassword('password_confirmation', this)" aria-label="Show password">
+                            <i class="fas fa-eye"></i>
+                        </button>
+                    </div>
                 </div>
 
                 @if($errors->any())

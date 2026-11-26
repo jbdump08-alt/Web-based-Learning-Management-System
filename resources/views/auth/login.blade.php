@@ -8,11 +8,15 @@
         <div class="col-lg-5 col-md-7">
             <div class="form-container">
                 <div class="text-center mb-4">
-                    <img src="{{ asset('images/mainlogo.png') }}" class="login-logo" alt="IETI logo">
+                    <img src="{{ asset('images/logomain.png') }}" class="login-logo" alt="Bartending NCII LMS">
                 </div>
 
                 <h2 class="form-title">LMS Login</h2>
                 <p class="form-subtitle">Login as Student, Instructor, or Administrator</p>
+
+                @if (request()->boolean('idle_timeout'))
+                    <div class="alert alert-info" role="status">You were logged out after 30 minutes of inactivity. Please log in again.</div>
+                @endif
 
                 @if (session('success'))
                     <div class="alert alert-success">{{ session('success') }}</div>
@@ -42,6 +46,10 @@
                         @enderror
                     </div>
 
+                    <p class="text-end mt-n3 mb-3">
+                        <a href="{{ route('password.request') }}">Forgot password?</a>
+                    </p>
+
                     <button type="submit" class="btn btn-yellow w-100">
                         <i class="fas fa-right-to-bracket"></i> Login
                     </button>
@@ -55,22 +63,3 @@
     </div>
 </div>
 @endsection
-
-@push('scripts')
-<script>
-    function togglePassword(inputId, button) {
-        const input = document.getElementById(inputId);
-        const icon = button.querySelector('i');
-
-        if (input.type === 'password') {
-            input.type = 'text';
-            icon.classList.replace('fa-eye', 'fa-eye-slash');
-            button.setAttribute('aria-label', 'Hide password');
-        } else {
-            input.type = 'password';
-            icon.classList.replace('fa-eye-slash', 'fa-eye');
-            button.setAttribute('aria-label', 'Show password');
-        }
-    }
-</script>
-@endpush

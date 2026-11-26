@@ -3,6 +3,11 @@
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use App\Http\Middleware\ForceHttps;
+use App\Http\Middleware\SanitizeInput;
+use App\Http\Middleware\EnsureRole;
+use App\Http\Middleware\DisableRememberedLogin;
+use App\Http\Middleware\PreventMaintenanceAccess;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -11,7 +16,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        $middleware->web(prepend: [DisableRememberedLogin::class], append: [PreventMaintenanceAccess::class, ForceHttps::class, SanitizeInput::class]);
+        $middleware->alias(['role' => EnsureRole::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

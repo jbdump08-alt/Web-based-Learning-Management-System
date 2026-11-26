@@ -4,57 +4,252 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
 class AuthenticationTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_homepage_shows_login_and_register_for_guests_and_authenticated_users(): void
+    {
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertSee('<a class="nav-link" href="' . route('login') . '">Login</a>', false)
+            ->assertSee('<a class="nav-link" href="' . route('register') . '">Register</a>', false)
+            ->assertDontSee('>Logout</button>', false);
+
+        foreach (['student', 'instructor', 'admin'] as $role) {
+            $user = User::factory()->create(['role' => $role]);
+
+            $this->actingAs($user)
+                ->get(route('home'))
+                ->assertOk()
+                ->assertSee('<form method="POST" action="' . route('logout') . '">', false)
+                ->assertSee('name="to_login" value="1">Login</button>', false)
+                ->assertSee('<a class="nav-link" href="' . route('register') . '">Register</a>', false)
+                ->assertDontSee('>Logout</button>', false);
+
+            $this->assertAuthenticatedAs($user);
+        }
+    }
+
+    public function test_homepage_login_ends_an_existing_session_before_showing_login(): void
+    {
+        $user = User::factory()->create(['role' => 'student']);
+
+        $this->actingAs($user)
+            ->post(route('logout'), ['to_login' => '1'])
+            ->assertRedirect(route('login'));
+
+        $this->assertGuest();
+        $this->get(route('login'))->assertOk();
+        $this->get(route('dashboard'))->assertRedirect(route('login'));
+    }
+
     public function test_student_can_register_and_is_redirected_to_login(): void
     {
+        $this->get(route('register'));
+
         $response = $this->post(route('register'), [
             'name' => 'Student User',
             'email' => 'student@example.com',
             'role' => 'student',
             'password' => 'Password1!',
             'password_confirmation' => 'Password1!',
+            'captcha' => session('registration_captcha'),
+            'captcha_answer' => session('registration_captcha'),
         ]);
 
         $response->assertRedirect(route('login'));
-        $response->assertSessionHas('success', 'Registration successful. Please log in.');
+        $response->assertSessionHas('success', 'Registration successful. Your account is pending administrator approval.');
         $response->assertSessionHas('registered_email', 'student@example.com');
         $this->assertGuest();
         $this->assertDatabaseHas('users', [
             'email' => 'student@example.com',
             'role' => 'student',
+            'is_approved' => false,
         ]);
+
+        $this->from(route('login'))
+            ->post(route('login'), [
+                'email' => 'student@example.com',
+                'password' => 'Password1!',
+            ])
+            ->assertRedirect(route('login'))
+            ->assertSessionHasErrors(['email' => 'Your account is pending administrator approval.']);
+
+        $this->assertGuest();
+    }
+
+    public function test_students_and_instructors_can_reset_password_by_email(): void
+    {
+        Notification::fake();
+
+        $this->get(route('login'))
+            ->assertOk()
+            ->assertSee(route('password.request'))
+            ->assertSee('Forgot password?');
+
+        foreach (['student', 'instructor'] as $role) {
+            $user = User::factory()->create([
+                'role' => $role,
+                'email' => $role . '-reset@example.com',
+            ]);
+
+            $this->get(route('password.request'))->assertOk();
+
+            $this->post(route('password.request.store'), ['email' => $user->email])
+                ->assertRedirect(route('login'))
+                ->assertSessionHas('success', 'If a student or instructor account uses that email, a password reset link has been sent.');
+
+            $token = null;
+            Notification::assertSentTo($user, ResetPassword::class, function ($n) use (&$token) {
+                $token = $n->token;
+                return true;
+            });
+
+            $this->get(route('password.reset', ['token' => $token, 'email' => $user->email]))->assertOk();
+
+            $this->post(route('password.update'), [
+                'token' => $token,
+                'email' => $user->email,
+                'password' => 'NewPassword1!',
+                'password_confirmation' => 'NewPassword1!',
+            ])->assertRedirect(route('login'));
+
+            $this->assertTrue(Hash::check('NewPassword1!', $user->fresh()->password));
+        }
+
+        $this->post(route('password.request.store'), ['email' => 'unknown@example.com'])
+            ->assertRedirect(route('login'))
+            ->assertSessionHas('success', 'If a student or instructor account uses that email, a password reset link has been sent.');
     }
 
     public function test_instructor_can_register(): void
     {
+        $this->get(route('register'));
+
         $this->post(route('register'), [
             'name' => 'Instructor User',
             'email' => 'instructor@example.com',
             'role' => 'instructor',
             'password' => 'Password1!',
             'password_confirmation' => 'Password1!',
+            'captcha' => session('registration_captcha'),
+            'captcha_answer' => session('registration_captcha'),
         ])->assertRedirect(route('login'));
 
         $this->assertDatabaseHas('users', [
             'email' => 'instructor@example.com',
             'role' => 'instructor',
+            'is_approved' => true,
         ]);
+
+        $this->post(route('login'), [
+            'email' => 'instructor@example.com',
+            'password' => 'Password1!',
+        ])->assertRedirect(route('dashboard.instructor'));
+
+        $this->assertAuthenticated();
+    }
+
+    public function test_authenticated_user_can_refresh_their_session_while_active(): void
+    {
+        $user = User::factory()->create(['role' => 'student']);
+
+        $this->actingAs($user)
+            ->post(route('session.activity'))
+            ->assertNoContent();
+    }
+
+    public function test_guest_cannot_refresh_an_authenticated_session(): void
+    {
+        $this->post(route('session.activity'))
+            ->assertRedirect(route('login'));
+    }
+
+    public function test_session_timeout_is_configured_for_thirty_minutes(): void
+    {
+        $this->assertSame(30, config('session.lifetime'));
+    }
+
+    public function test_login_session_expires_when_the_browser_closes(): void
+    {
+        $user = User::factory()->create(['role' => 'student']);
+        $rememberToken = $user->remember_token;
+
+        $response = $this->post(route('login'), [
+            'email' => $user->email,
+            'password' => 'password',
+            'remember' => true,
+        ]);
+
+        $response->assertRedirect(route('dashboard'));
+        $this->assertAuthenticatedAs($user);
+        $this->assertSame($rememberToken, $user->fresh()->remember_token);
+
+        $sessionCookie = collect($response->headers->getCookies())
+            ->first(fn ($cookie) => $cookie->getName() === config('session.cookie'));
+
+        $this->assertNotNull($sessionCookie);
+        $this->assertSame(0, $sessionCookie->getExpiresTime());
+    }
+
+    public function test_old_remember_cookie_cannot_restore_an_account(): void
+    {
+        $user = User::factory()->create(['role' => 'student']);
+        $cookieName = auth()->guard('web')->getRecallerName();
+        $cookieValue = implode('|', [$user->id, $user->remember_token, $user->password]);
+
+        $response = $this->withCookie($cookieName, $cookieValue)
+            ->get(route('dashboard'));
+
+        $response->assertRedirect(route('login'));
+        $this->assertGuest();
+        $response->assertCookieExpired($cookieName);
+    }
+
+    public function test_removing_an_old_remember_cookie_preserves_an_active_session(): void
+    {
+        $user = User::factory()->create(['role' => 'student']);
+        $cookieName = auth()->guard('web')->getRecallerName();
+        $cookieValue = implode('|', [$user->id, $user->remember_token, $user->password]);
+
+        $response = $this->actingAs($user)
+            ->withCookie($cookieName, $cookieValue)
+            ->get(route('home'));
+
+        $response->assertOk()->assertCookieExpired($cookieName);
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_authenticated_pages_include_the_idle_timeout_and_session_heartbeat(): void
+    {
+        $user = User::factory()->create(['role' => 'student']);
+
+        $this->actingAs($user)
+            ->get(route('dashboard.student'))
+            ->assertOk()
+            ->assertSee('const idleTimeout = 30 * 60 * 1000;', false)
+            ->assertSee('const activityUrl =', false)
+            ->assertSee("'pointerdown', 'keydown', 'scroll'", false);
     }
 
     public function test_school_admin_can_register(): void
     {
+        $this->get(route('register'));
+
         $response = $this->post(route('register'), [
             'name' => 'School Administrator',
             'email' => 'school-admin@example.com',
             'role' => 'admin',
             'password' => 'Password1!',
             'password_confirmation' => 'Password1!',
+            'captcha' => session('registration_captcha'),
+            'captcha_answer' => session('registration_captcha'),
         ]);
 
         $response->assertRedirect(route('login'));
@@ -63,7 +258,64 @@ class AuthenticationTest extends TestCase
         $this->assertDatabaseHas('users', [
             'email' => 'school-admin@example.com',
             'role' => 'admin',
+            'is_approved' => true,
         ]);
+    }
+
+    public function test_registration_rejects_names_and_email_without_letters(): void
+    {
+        $this->get(route('register'));
+
+        $response = $this->from(route('register'))->post(route('register'), [
+            'first_name' => '123',
+            'last_name' => '456',
+            'email' => '123123123@gmail.com',
+            'role' => 'student',
+            'password' => 'Password1!',
+            'password_confirmation' => 'Password1!',
+            'captcha' => session('registration_captcha'),
+            'captcha_answer' => session('registration_captcha'),
+        ]);
+
+        $response->assertSessionHasErrors(['first_name', 'last_name', 'email']);
+        $this->assertDatabaseMissing('users', [
+            'email' => '123123123@gmail.com',
+        ]);
+    }
+
+    public function test_registration_rejects_digits_in_names_for_every_role(): void
+    {
+        $nameInputs = [
+            'student' => ['first_name' => 'Jane2', 'last_name' => 'Smith'],
+            'instructor' => ['name' => 'Jane2 Smith'],
+            'admin' => ['name' => 'Jane Smith2'],
+        ];
+
+        foreach ($nameInputs as $role => $names) {
+            $this->get(route('register'));
+            $captcha = session('registration_captcha');
+            $email = $role . '-with-number@example.com';
+
+            $response = $this->from(route('register'))->post(route('register'), array_merge($names, [
+                'email' => $email,
+                'role' => $role,
+                'password' => 'Password1!',
+                'password_confirmation' => 'Password1!',
+                'captcha' => $captcha,
+                'captcha_answer' => $captcha,
+            ]));
+
+            $response->assertSessionHasErrors(array_key_first($names));
+            $this->assertDatabaseMissing('users', ['email' => $email]);
+
+            $field = array_key_first($names);
+            $fieldLabel = $field === 'name' ? 'Name' : ucfirst(str_replace('_', ' ', $field));
+            $fieldId = $field === 'name' ? 'name' : str_replace('_', '-', $field);
+
+            $this->get(route('register'))
+                ->assertSee($fieldLabel . ' can contain letters and spaces only. Numbers are not allowed.')
+                ->assertSeeInOrder(['id="' . $field . '"', 'id="' . $fieldId . '-error"']);
+        }
     }
 
     public function test_users_with_each_role_can_log_in(): void
@@ -78,10 +330,134 @@ class AuthenticationTest extends TestCase
             $this->post(route('login'), [
                 'email' => $role . '@example.com',
                 'password' => 'Password1!',
-            ])->assertRedirect(route('dashboard'));
+            ])->assertRedirect(route($role === 'instructor' ? 'dashboard.instructor' : 'dashboard'));
 
             $this->assertAuthenticated();
             $this->post(route('logout'));
         }
     }
+
+    public function test_student_sidebar_toggle_is_rendered_in_the_navbar(): void
+    {
+        $student = User::factory()->create(['role' => 'student']);
+        $this->actingAs($student);
+
+        foreach ([route('dashboard'), route('dashboard.student')] as $dashboardUrl) {
+            $this->get($dashboardUrl)
+                ->assertOk()
+                ->assertSee('class="sidebar-toggle navbar-sidebar-toggle"', false)
+                ->assertSee('aria-controls="student-sidebar"', false)
+                ->assertSee('fas fa-bars', false);
+        }
+    }
+
+    public function test_student_dashboard_does_not_show_messages_or_announcements(): void
+    {
+        $student = User::factory()->create(['role' => 'student']);
+
+        $this->actingAs($student)
+            ->get(route('dashboard.student'))
+            ->assertOk()
+            ->assertDontSee('Messages')
+            ->assertDontSee('Announcements')
+            ->assertDontSee('data-course-tab="announcements"', false);
+    }
+
+    public function test_deactivated_users_receive_a_login_alert(): void
+    {
+        User::factory()->create([
+            'email' => 'inactive@example.com',
+            'role' => 'student',
+            'is_active' => false,
+            'password' => Hash::make('Password1!'),
+        ]);
+
+        $this->from(route('login'))
+            ->post(route('login'), [
+                'email' => 'inactive@example.com',
+                'password' => 'Password1!',
+            ])
+            ->assertRedirect(route('login'))
+            ->assertSessionHasErrors([
+                'email' => 'Your account has been deactivated. Please contact an administrator.',
+            ]);
+
+        $this->assertGuest();
+    }
+
+    public function test_registration_rejects_an_invalid_captcha(): void
+    {
+        $this->get(route('register'));
+
+        $response = $this->post(route('register'), [
+            'name' => 'Student User',
+            'email' => 'student@example.com',
+            'role' => 'student',
+            'password' => 'Password1!',
+            'password_confirmation' => 'Password1!',
+            'captcha' => session('registration_captcha'),
+            'captcha_answer' => '000000',
+        ]);
+
+        $response->assertSessionHasErrors('captcha_answer');
+        $this->assertDatabaseCount('users', 0);
+    }
+
+    public function test_registration_sanitizes_user_text_before_storage(): void
+    {
+        $this->get(route('register'));
+        $captcha = session('registration_captcha');
+
+        $this->post(route('register'), [
+            'name' => '  <b>Student User</b>  ',
+            'email' => 'student@example.com',
+            'role' => 'student',
+            'password' => 'Password1!',
+            'password_confirmation' => 'Password1!',
+            'captcha' => $captcha,
+            'captcha_answer' => $captcha,
+        ])->assertRedirect(route('login'));
+
+        $this->assertDatabaseHas('users', [
+            'name' => 'Student User',
+            'email' => 'student@example.com',
+        ]);
+    }
+
+    public function test_dashboard_requires_login_in_a_new_browser_session(): void
+    {
+        $this->get(route('dashboard'))
+            ->assertRedirect(route('login'));
+
+        $this->get(route('dashboard.student'))
+            ->assertRedirect(route('login'));
+    }
+
+    public function test_logout_invalidates_the_authenticated_session(): void
+    {
+        $user = User::factory()->create(['role' => 'student']);
+
+        $this->actingAs($user);
+        $this->post(route('logout'))->assertRedirect(route('home'));
+
+        $this->get(route('dashboard'))
+            ->assertRedirect(route('login'));
+    }
+
+    public function test_dashboard_session_cannot_be_reused_by_a_different_browser(): void
+    {
+        $user = User::factory()->create(['role' => 'student']);
+
+        $this->actingAs($user)
+            ->withHeader('User-Agent', 'Browser One')
+            ->get(route('dashboard'))
+            ->assertOk();
+
+        $this->withHeader('User-Agent', 'Browser Two')
+            ->get(route('dashboard'))
+            ->assertRedirect(route('login'));
+
+        $this->assertGuest();
+    }
+
 }

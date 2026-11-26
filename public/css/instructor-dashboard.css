@@ -1,0 +1,397 @@
+.instructor-app-shell {
+        display: flex;
+        min-height: calc(100vh - 150px);
+        background: #f4f7fb;
+    }
+
+    .instructor-app-shell .sidebar {
+        width: 260px;
+        flex: 0 0 260px;
+        position: sticky;
+        top: 0;
+        min-height: calc(100vh - 150px);
+        padding-top: 20px;
+        background: #003f88;
+    }
+
+    .instructor-app-shell .sidebar-nav {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .instructor-app-shell .sidebar-nav li {
+        margin: 6px 0;
+    }
+
+    .instructor-app-shell .sidebar-nav a,
+    .instructor-app-shell .sidebar-nav button {
+        display: block;
+        width: 100%;
+        padding: 14px 22px;
+        border: 0;
+        background: transparent;
+        color: #fff;
+        text-align: left;
+        text-decoration: none;
+    }
+
+    .instructor-app-shell .sidebar-nav a:hover,
+    .instructor-app-shell .sidebar-nav a:focus-visible,
+    .instructor-app-shell .sidebar-nav a.active,
+    .instructor-app-shell .sidebar-nav button:hover,
+    .instructor-app-shell .sidebar-nav button:focus-visible {
+        border-left: 5px solid #ffd60a;
+        background: rgba(255,255,255,.15);
+        outline: 2px solid transparent;
+    }
+
+    .instructor-main {
+        min-width: 0;
+        flex: 1;
+        padding: 26px;
+    }
+
+    .instructor-page-header,
+    .instructor-card,
+    .instructor-stat-card {
+        border: 1px solid #dfe5ed;
+        border-radius: 12px;
+        background: #fff;
+        box-shadow: 0 4px 16px rgba(0,43,94,.07);
+    }
+
+    .instructor-page-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        margin-bottom: 20px;
+        padding: 20px;
+    }
+
+    .instructor-page-header h1 {
+        margin: 0;
+        color: #003f88;
+        font-size: clamp(1.35rem, 2.4vw, 2rem);
+    }
+
+    .instructor-page-header p {
+        margin: 5px 0 0;
+        color: #495057;
+    }
+
+    .instructor-card {
+        min-width: 0;
+        margin-bottom: 18px;
+        padding: 18px;
+    }
+
+    .instructor-card h2,
+    .instructor-card h3 {
+        color: #003f88;
+    }
+
+    .instructor-stat-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 14px;
+        margin-bottom: 20px;
+    }
+
+    .instructor-stat-card {
+        display: block;
+        min-width: 0;
+        padding: 16px;
+        color: #212529;
+        text-decoration: none;
+    }
+
+    .instructor-stat-card:hover,
+    .instructor-stat-card:focus-visible {
+        border-color: #003f88;
+        outline: 3px solid rgba(0,63,136,.2);
+    }
+
+    .instructor-stat-card strong {
+        display: block;
+        color: #003f88;
+        font-size: 1.65rem;
+    }
+
+    .instructor-stat-card span {
+        color: #495057;
+    }
+
+    .instructor-card-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 18px;
+    }
+
+    .instructor-empty-state {
+        padding: 18px 10px;
+        color: #495057;
+        text-align: center;
+    }
+
+    .instructor-table-wrap {
+        max-width: 100%;
+        overflow-x: auto;
+    }
+
+    .instructor-table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    .instructor-table th,
+    .instructor-table td {
+        padding: 11px 10px;
+        border-bottom: 1px solid #e4e9ef;
+        text-align: left;
+        vertical-align: middle;
+    }
+
+    .instructor-table th {
+        color: #344054;
+    }
+
+    .instructor-form-errors {
+        margin-top: 4px;
+        color: #b02a37;
+        font-size: .875rem;
+    }
+
+    .instructor-form-errors ul {
+        margin-bottom: 0;
+        padding-left: 18px;
+    }
+
+    .instructor-mini-chart {
+        display: grid;
+        gap: 12px;
+    }
+
+    .instructor-chart-row {
+        display: grid;
+        grid-template-columns: minmax(80px, 1fr) minmax(80px, 2fr) 48px;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .instructor-chart-track {
+        height: 12px;
+        overflow: hidden;
+        border-radius: 8px;
+        background: #e9ecef;
+    }
+
+    .instructor-chart-track span {
+        display: block;
+        height: 100%;
+        background: #1d6db5;
+    }
+
+    .instructor-tabs {
+        display: flex;
+        gap: 8px;
+        overflow-x: auto;
+        margin: 0 0 14px;
+        border-bottom: 1px solid #dee2e6;
+    }
+
+    .instructor-tabs button {
+        padding: 10px 13px;
+        border: 0;
+        border-bottom: 3px solid transparent;
+        background: transparent;
+        color: #344054;
+        white-space: nowrap;
+    }
+
+    .instructor-tabs button[aria-selected="true"] {
+        border-bottom-color: #003f88;
+        color: #003f88;
+        font-weight: 700;
+    }
+
+    .instructor-tab-panel[hidden] {
+        display: none;
+    }
+
+    .dashboard-mobile-nav {
+        display: none;
+    }
+
+    @media (max-width: 1024px) {
+        .instructor-app-shell {
+            position: relative;
+            display: block;
+        }
+
+        .instructor-app-shell:not(.sidebar-open) > .sidebar {
+            display: none;
+        }
+
+        .instructor-app-shell.sidebar-open > .sidebar {
+            position: absolute;
+            z-index: 1040;
+            top: 0;
+            left: 0;
+            display: block;
+            width: min(280px, 85vw);
+            height: calc(100vh - 60px);
+            overflow-y: auto;
+            box-shadow: 0 8px 24px rgba(0,0,0,.2);
+        }
+
+        .instructor-main {
+            padding: 18px 16px 88px;
+        }
+
+        .instructor-app-shell .dashboard-mobile-nav {
+            position: fixed;
+            z-index: 1030;
+            right: 0;
+            bottom: 0;
+            left: 0;
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            border-top: 1px solid #dfe5ed;
+            background: #fff;
+            box-shadow: 0 -3px 14px rgba(0,43,94,.08);
+        }
+
+        .instructor-app-shell .dashboard-mobile-nav a {
+            display: flex;
+            min-width: 0;
+            min-height: 58px;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 3px;
+            color: #495057;
+            font-size: .68rem;
+            text-decoration: none;
+        }
+
+        .instructor-app-shell .dashboard-mobile-nav a.active {
+            color: #003f88;
+            font-weight: 700;
+        }
+
+        .instructor-app-shell .dashboard-mobile-nav a:focus-visible {
+            outline: 3px solid #003f88;
+            outline-offset: -3px;
+        }
+    }
+
+    @media (max-width: 700px) {
+        .instructor-stat-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .instructor-card-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .instructor-page-header {
+            align-items: flex-start;
+            flex-direction: column;
+            padding: 16px;
+        }
+
+        .instructor-chart-row {
+            grid-template-columns: minmax(75px, 1fr) minmax(60px, 1fr) 42px;
+        }
+    }
+
+    html[data-theme="dark"] .instructor-app-shell,
+    html[data-theme="dark"] .instructor-main {
+        background: #090b0f;
+        color: #e9edf5;
+    }
+
+    html[data-theme="dark"] .instructor-app-shell .sidebar {
+        border-right: 1px solid #232832;
+        background: #111318;
+    }
+
+    html[data-theme="dark"] .instructor-app-shell .sidebar-nav a,
+    html[data-theme="dark"] .instructor-app-shell .sidebar-nav button {
+        color: #d5dae3;
+    }
+
+    html[data-theme="dark"] .instructor-app-shell .sidebar-nav a:hover,
+    html[data-theme="dark"] .instructor-app-shell .sidebar-nav a.active,
+    html[data-theme="dark"] .instructor-app-shell .sidebar-nav button:hover {
+        background: #1c2230;
+        color: #8dbdff;
+    }
+
+    html[data-theme="dark"] .instructor-page-header,
+    html[data-theme="dark"] .instructor-card,
+    html[data-theme="dark"] .instructor-stat-card {
+        border-color: #2a303a;
+        background: #15181e;
+        box-shadow: 0 6px 24px rgba(0,0,0,.18);
+        color: #e9edf5;
+    }
+
+    html[data-theme="dark"] .instructor-page-header h1,
+    html[data-theme="dark"] .instructor-card h2,
+    html[data-theme="dark"] .instructor-card h3,
+    html[data-theme="dark"] .instructor-stat-card strong,
+    html[data-theme="dark"] .instructor-tabs button[aria-selected="true"] {
+        color: #72aaff;
+    }
+
+    html[data-theme="dark"] .instructor-page-header p,
+    html[data-theme="dark"] .instructor-stat-card span,
+    html[data-theme="dark"] .instructor-empty-state,
+    html[data-theme="dark"] .instructor-tabs button {
+        color: #aebbd0;
+    }
+
+    html[data-theme="dark"] .instructor-table,
+    html[data-theme="dark"] .instructor-app-shell .table {
+        --bs-table-bg: #15181e;
+        --bs-table-color: #e9edf5;
+        --bs-table-border-color: #2a303a;
+        --bs-table-striped-bg: #192028;
+        --bs-table-hover-bg: #1b2738;
+    }
+
+    html[data-theme="dark"] .instructor-table th,
+    html[data-theme="dark"] .instructor-table td {
+        border-color: #2a303a;
+        color: #dce3ed;
+    }
+
+    html[data-theme="dark"] .instructor-chart-track,
+    html[data-theme="dark"] .instructor-app-shell .progress {
+        background: #2a303a;
+    }
+
+    html[data-theme="dark"] .instructor-app-shell .form-control,
+    html[data-theme="dark"] .instructor-app-shell .form-select,
+    html[data-theme="dark"] .instructor-app-shell textarea {
+        border-color: #38414f;
+        background: #101319;
+        color: #eef1f6;
+    }
+
+    html[data-theme="dark"] .instructor-app-shell .dashboard-mobile-nav {
+        border-color: #2a303a;
+        background: #111318;
+        box-shadow: 0 -4px 18px rgba(0,0,0,.3);
+    }
+
+    html[data-theme="dark"] .instructor-app-shell .dashboard-mobile-nav a {
+        color: #aebbd0;
+    }
+
+    html[data-theme="dark"] .instructor-app-shell .dashboard-mobile-nav a.active {
+        color: #72aaff;
+    }

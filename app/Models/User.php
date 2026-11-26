@@ -7,6 +7,8 @@ use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class User extends Authenticatable
 {
@@ -23,6 +25,9 @@ class User extends Authenticatable
         'email',
         'password',
         'role',
+        'is_active',
+        'is_approved',
+        'is_rejected',
     ];
 
     /**
@@ -45,6 +50,25 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'is_active' => 'boolean',
+            'is_approved' => 'boolean',
+            'is_rejected' => 'boolean',
         ];
+    }
+
+    public function taughtModules(): HasMany
+    {
+        return $this->hasMany(LearningModule::class, 'user_id');
+    }
+
+    public function instructorBatches(): HasMany
+    {
+        return $this->hasMany(InstructorBatch::class, 'instructor_id');
+    }
+
+    public function instructorBatchesForStudent(): BelongsToMany
+    {
+        return $this->belongsToMany(InstructorBatch::class, 'instructor_batch_students', 'student_id', 'instructor_batch_id')
+            ->withTimestamps();
     }
 }
