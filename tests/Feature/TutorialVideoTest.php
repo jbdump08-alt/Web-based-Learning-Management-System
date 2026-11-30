@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\TutorialVideo;
 use App\Models\LearningModule;
+use App\Models\StudentTopicProgress;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -85,6 +86,109 @@ class TutorialVideoTest extends TestCase
             ->assertSessionHasErrors('learning_module_id');
 
         $this->assertDatabaseCount('learning_module_topics', 0);
+    }
+
+    public function test_instructor_can_manage_only_their_own_module_video_lessons(): void
+    {
+        $instructor = User::factory()->create(['role' => 'instructor']);
+        $otherInstructor = User::factory()->create(['role' => 'instructor']);
+        $student = User::factory()->create(['role' => 'student']);
+        $module = LearningModule::create([
+            'user_id' => $instructor->id,
+            'name' => 'Video Module',
+            'type' => 'beginner',
+            'description' => 'Video lesson test.',
+            'content_type' => 'text',
+        ]);
+        $otherModule = LearningModule::create([
+            'user_id' => $otherInstructor->id,
+            'name' => 'Other Module',
+            'type' => 'beginner',
+            'description' => 'Other video lesson test.',
+            'content_type' => 'text',
+        ]);
+        $video = $module->topics()->create(['title' => 'Original Video', 'type' => 'video', 'content' => 'https://youtu.be/abc123def45']);
+        $otherVideo = $otherModule->topics()->create(['title' => 'Other Instructor Video', 'type' => 'video', 'content' => 'https://youtu.be/abc123def45']);
+        $lesson = $module->topics()->create(['title' => 'Regular Lesson', 'type' => 'lesson']);
+        StudentTopicProgress::create([
+            'student_id' => $student->id,
+            'learning_module_id' => $module->id,
+            'learning_module_topic_id' => $video->id,
+            'opened_at' => now(),
+        ]);
+
+        foreach (['dashboard.instructor', 'dashboard'] as $dashboard) {
+            $this->actingAs($instructor)->get(route($dashboard))
+                ->assertOk()
+                ->assertSee('Manage video lessons')
+                ->assertSee('data-manage-video-lesson="'.$video->id.'"', false)
+                ->assertSee(route('dashboard.instructor.module-topics.update', $video))
+                ->assertDontSee('Other Instructor Video');
+        }
+
+        $this->actingAs($otherInstructor)
+            ->patch(route('dashboard.instructor.module-topics.update', $video), ['title' => 'Unauthorized', 'return_to' => 'videos'])
+            ->assertForbidden();
+        $this->delete(route('dashboard.instructor.module-topics.destroy', $video), ['return_to' => 'videos'])
+            ->assertForbidden();
+        $this->actingAs($instructor)
+            ->patch(route('dashboard.instructor.module-topics.update', $lesson), ['title' => 'Not a video', 'return_to' => 'videos'])
+            ->assertNotFound();
+        $this->delete(route('dashboard.instructor.module-topics.destroy', $lesson), ['return_to' => 'videos'])
+            ->assertNotFound();
+        $this->patch(route('dashboard.instructor.module-topics.update', $video), ['title' => '', 'return_to' => 'videos'])
+            ->assertRedirect(route('dashboard.instructor').'#videos')
+            ->assertSessionHasErrors('title');
+        $this->patch(route('dashboard.instructor.module-topics.update', $video), ['title' => 'Renamed Video', 'return_to' => 'videos'])
+            ->assertRedirect(route('dashboard.instructor').'#videos');
+        $this->assertDatabaseHas('learning_module_topics', ['id' => $video->id, 'title' => 'Renamed Video', 'content' => 'https://youtu.be/abc123def45']);
+        $this->actingAs($student)->get(route('dashboard.student'))->assertSee('Renamed Video');
+
+        $this->actingAs($instructor)
+            ->delete(route('dashboard.instructor.module-topics.destroy', $video), ['return_to' => 'videos'])
+            ->assertRedirect(route('dashboard.instructor').'#videos');
+        $this->assertDatabaseMissing('learning_module_topics', ['id' => $video->id]);
+        $this->assertDatabaseMissing('student_topic_progress', ['learning_module_topic_id' => $video->id]);
+        $this->assertDatabaseHas('learning_module_topics', ['id' => $otherVideo->id]);
+        $this->assertDatabaseHas('learning_module_topics', ['id' => $lesson->id]);
+    }
+
+    public function test_instructor_can_rename_only_their_own_standalone_tutorials(): void
+    {
+        $instructor = User::factory()->create(['role' => 'instructor']);
+        $otherInstructor = User::factory()->create(['role' => 'instructor']);
+        $video = TutorialVideo::create([
+            'user_id' => $instructor->id,
+            'title' => 'Old Tutorial',
+            'duration_minutes' => 10,
+            'description' => 'Tutorial description.',
+            'youtube_url' => 'https://youtu.be/abc123def45',
+        ]);
+        $otherVideo = TutorialVideo::create([
+            'user_id' => $otherInstructor->id,
+            'title' => 'Private Tutorial',
+            'duration_minutes' => 10,
+            'description' => 'Another tutorial.',
+            'youtube_url' => 'https://youtu.be/abc123def45',
+        ]);
+
+        foreach (['dashboard.instructor', 'dashboard'] as $dashboard) {
+            $this->actingAs($instructor)->get(route($dashboard))
+                ->assertOk()
+                ->assertSee(route('dashboard.instructor.tutorial-videos.update', $video))
+                ->assertDontSee('Private Tutorial');
+        }
+        $this->actingAs($otherInstructor)
+            ->patch(route('dashboard.instructor.tutorial-videos.update', $video), ['title' => 'Unauthorized'])
+            ->assertForbidden();
+        $this->actingAs($instructor)
+            ->patch(route('dashboard.instructor.tutorial-videos.update', $video), ['title' => str_repeat('a', 256)])
+            ->assertRedirect(route('dashboard.instructor').'#videos')
+            ->assertSessionHasErrors('title');
+        $this->patch(route('dashboard.instructor.tutorial-videos.update', $video), ['title' => 'Renamed Tutorial'])
+            ->assertRedirect(route('dashboard.instructor').'#videos');
+        $this->assertDatabaseHas('tutorial_videos', ['id' => $video->id, 'title' => 'Renamed Tutorial', 'youtube_url' => 'https://youtu.be/abc123def45']);
+        $this->assertDatabaseHas('tutorial_videos', ['id' => $otherVideo->id, 'title' => 'Private Tutorial']);
     }
 
     public function test_saved_tutorials_are_visible_to_students(): void

@@ -107,8 +107,4 @@ class LearningModule extends Model
         return $this->hasMany(Quiz::class);
     }
 
-    public function announcements(): HasMany
-    {
-        return $this->hasMany(Announcement::class);
-    }
 }

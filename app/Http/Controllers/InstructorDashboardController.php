@@ -2,9 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Requests\PostAnnouncementRequest;
-use App\Http\Requests\PostQuickAnnouncementRequest;
-use App\Models\Announcement;
 use App\Models\LearningModule;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -33,7 +30,6 @@ class InstructorDashboardController extends Controller
 
         $course->load([
             'topics',
-            'announcements.instructor',
         ]);
         $students = User::query()
             ->join('student_topic_progress', 'student_topic_progress.student_id', '=', 'users.id')
@@ -52,30 +48,6 @@ class InstructorDashboardController extends Controller
             'course' => $course,
             'students' => $students,
         ]);
-    }
-
-    public function storeAnnouncement(PostAnnouncementRequest $request, LearningModule $course)
-    {
-        Announcement::create([
-            ...$request->validated(),
-            'learning_module_id' => $course->id,
-            'user_id' => auth()->id(),
-        ]);
-
-        return redirect()->route('instructor.courses.show', $course)->with('success', 'Announcement posted.');
-    }
-
-    public function storeQuickAnnouncement(PostQuickAnnouncementRequest $request)
-    {
-        $validated = $request->validated();
-        Announcement::create([
-            'learning_module_id' => $validated['course_id'],
-            'user_id' => auth()->id(),
-            'title' => $validated['title'],
-            'body' => $validated['body'],
-        ]);
-
-        return redirect()->route('dashboard.instructor')->with('success', 'Announcement posted.');
     }
 
     public function students(Request $request): View

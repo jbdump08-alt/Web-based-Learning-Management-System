@@ -411,6 +411,109 @@ class QuizTest extends TestCase
             ->assertJsonPath('percentage', 100);
     }
 
+    public function test_quiz_prompts_do_not_repeat_question_numbers(): void
+    {
+        $instructor = User::factory()->create(['role' => 'instructor']);
+        $student = User::factory()->create(['role' => 'student']);
+        $module = $this->createLearningModule($instructor);
+        $quiz = $this->createQuiz($instructor, $module, 'Prompt Test', false, true);
+        $this->createQuestion($quiz, 'identification', 'Name a tool', null, 'Jigger');
+        $this->createQuestion($quiz, 'identification', 'Name a glass', null, 'Highball', 2);
+
+        $this->actingAs($student)
+            ->get(route('dashboard.student.quizzes.take', $quiz))
+            ->assertOk()
+            ->assertSee('<p class="quiz-question">Name a tool</p>', false)
+            ->assertSee('<p class="quiz-question">Name a glass</p>', false)
+            ->assertSee('Question <span id="currentQuestion">1</span> of 2', false)
+            ->assertDontSee('<p class="quiz-question">Question 1.', false);
+    }
+
+    public function test_student_quiz_questions_are_shuffled_and_graded_by_question_id(): void
+    {
+        $instructor = User::factory()->create(['role' => 'instructor']);
+        $student = User::factory()->create(['role' => 'student']);
+        $module = $this->createLearningModule($instructor);
+        $quiz = $this->createQuiz($instructor, $module, 'Shuffled Quiz', false, true);
+        $firstQuestion = $this->createQuestion($quiz, 'identification', 'First question', null, 'First answer', 1);
+        $secondQuestion = $this->createQuestion($quiz, 'identification', 'Second question', null, 'Second answer', 2);
+        $thirdQuestion = $this->createQuestion($quiz, 'identification', 'Third question', null, 'Third answer', 3);
+
+        $response = $this->actingAs($student)
+            ->get(route('dashboard.student.quizzes.take', $quiz))
+            ->assertOk();
+        $displayedQuestions = $response->viewData('questions');
+        $displayedIds = $displayedQuestions->modelKeys();
+
+        $this->assertNotSame(
+            [$firstQuestion->id, $secondQuestion->id, $thirdQuestion->id],
+            $displayedIds,
+        );
+
+        $correctAnswers = collect([
+            $firstQuestion->id => 'First answer',
+            $secondQuestion->id => 'Second answer',
+            $thirdQuestion->id => 'Third answer',
+        ]);
+        $answers = collect($displayedIds)->map(fn ($questionId) => [
+            'question_id' => $questionId,
+            'answer' => $correctAnswers->get($questionId),
+        ])->all();
+
+        $this->postJson(route('dashboard.student.quizzes.submit', $quiz), ['answers' => $answers])
+            ->assertOk()
+            ->assertJsonPath('score', 3)
+            ->assertJsonPath('percentage', 100);
+    }
+
+    public function test_student_quiz_views_reflect_opened_topics_and_required_completion(): void
+    {
+        $instructor = User::factory()->create(['role' => 'instructor']);
+        $student = User::factory()->create(['role' => 'student']);
+        $module = $this->createLearningModule($instructor, ['lesson', 'video']);
+        $quiz = $this->createQuiz($instructor, $module, 'Required Lesson Quiz', true, true);
+        $this->createQuestion($quiz, 'identification', 'Name a tool', null, 'Jigger');
+        $lockedQuiz = $this->createQuiz($instructor, $module, 'Instructor Locked Quiz', false, true);
+        $lockedQuiz->update(['is_locked' => true]);
+        $this->createQuestion($lockedQuiz, 'identification', 'Name another tool', null, 'Shaker');
+        $topics = $module->topics()->get();
+        $quiz->prerequisites()->sync([$topics[0]->id]);
+
+        $this->actingAs($student);
+        $this->get(route('dashboard.student'))
+            ->assertOk()
+            ->assertSee('data-live-quiz-key="catalog-'.$module->id.'-'.$quiz->id.'"', false)
+            ->assertSee('data-live-quiz-key="lesson-'.$module->id.'-'.$quiz->id.'"', false)
+            ->assertSee('data-live-quiz-key="tab-'.$module->id.'-'.$quiz->id.'"', false)
+            ->assertSee('data-live-quiz-key="card-'.$quiz->id.'"', false)
+            ->assertDontSee(route('dashboard.student.quizzes.take', $quiz));
+
+        $this->postJson(route('dashboard.student.topics.open', $topics[0]))->assertOk();
+        $this->postJson(route('dashboard.student.topics.open', $topics[1]))->assertOk();
+        $this->get(route('dashboard.student.quizzes.take', $quiz))->assertForbidden();
+        $this->get(route('dashboard.student'))
+            ->assertOk()
+            ->assertSee('Locked: finish lesson first')
+            ->assertDontSee(route('dashboard.student.quizzes.take', $quiz));
+
+        $this->postJson(route('dashboard.student.topics.complete', $topics[0]))->assertOk();
+        $this->get(route('dashboard.student.quizzes.take', $quiz))->assertOk();
+        $response = $this->get(route('dashboard.student'))->assertOk()
+            ->assertSee(route('dashboard.student.quizzes.take', $quiz))
+            ->assertDontSee(route('dashboard.student.quizzes.take', $lockedQuiz))
+            ->assertDontSee('data-live-quiz-key="hint-'.$module->id.'"', false);
+        $document = new \DOMDocument;
+        $previousErrorSetting = libxml_use_internal_errors(true);
+        $loaded = $document->loadHTML($response->getContent());
+        libxml_clear_errors();
+        libxml_use_internal_errors($previousErrorSetting);
+        $this->assertTrue($loaded);
+        $xpath = new \DOMXPath($document);
+        foreach (['catalog-'.$module->id.'-'.$quiz->id, 'lesson-'.$module->id.'-'.$quiz->id, 'tab-'.$module->id.'-'.$quiz->id, 'card-'.$quiz->id] as $key) {
+            $this->assertSame(1, $xpath->query('//*[@data-live-quiz-key="'.$key.'"]/descendant-or-self::a[@href="'.route('dashboard.student.quizzes.take', $quiz).'"]')->length);
+        }
+    }
+
     public function test_published_quiz_question_management_demotes_empty_quiz_to_draft(): void
     {
         $instructor = User::factory()->create(['role' => 'instructor']);
@@ -773,14 +876,15 @@ class QuizTest extends TestCase
             ->assertSee('Attempt')
             ->assertSee('Maximum attempts: 5')
             ->assertDontSee('minutes')
-            ->assertSee("history.pushState({ quizInProgress: true }, '', quizUrl)", false)
+            ->assertDontSee("history.pushState({ quizInProgress: true }, '', quizUrl)", false)
+            ->assertDontSee("window.addEventListener('popstate'", false)
             ->assertSee("['a', 'c', 'v', 'x'].includes(event.key.toLowerCase())", false);
 
         $endpoint = route('dashboard.student.quizzes.submit', $quiz);
         $this->postJson($endpoint, ['answers' => ['wrong']])
             ->assertJson(['percentage' => 0, 'attempt_number' => 1]);
         $this->postJson($endpoint, ['answers' => [' JIGGER ']])
-            ->assertJson(['percentage' => 100, 'attempt_number' => 2]);
+            ->assertJson(['percentage' => 100, 'attempt_number' => 2, 'can_retake' => false]);
         $this->postJson($endpoint, ['answers' => ['wrong']])
             ->assertJson(['attempt_number' => 3]);
         $this->postJson($endpoint, ['answers' => ['wrong']])

@@ -50,12 +50,27 @@ class AuthenticationTest extends TestCase
         $this->get(route('dashboard'))->assertRedirect(route('login'));
     }
 
+    public function test_authentication_pages_are_revalidated_on_browser_history_navigation(): void
+    {
+        $loginResponse = $this->get(route('login'));
+        $loginResponse->assertOk()
+            ->assertSee('event.persisted', false)
+            ->assertSee('window.location.reload();', false);
+        $this->assertStringContainsString('no-store', $loginResponse->headers->get('Cache-Control'));
+        $this->assertStringContainsString('no-cache', $loginResponse->headers->get('Cache-Control'));
+
+        $registerResponse = $this->get(route('register'))->assertOk();
+        $this->assertStringContainsString('no-store', $registerResponse->headers->get('Cache-Control'));
+        $this->assertStringContainsString('no-cache', $registerResponse->headers->get('Cache-Control'));
+    }
+
     public function test_student_can_register_and_is_redirected_to_login(): void
     {
         $this->get(route('register'));
 
         $response = $this->post(route('register'), [
-            'name' => 'Student User',
+            'first_name' => 'Student',
+            'last_name' => 'User',
             'email' => 'student@example.com',
             'role' => 'student',
             'password' => 'Password1!',
@@ -74,10 +89,12 @@ class AuthenticationTest extends TestCase
             'is_approved' => false,
         ]);
 
+        $this->get(route('login'));
         $this->from(route('login'))
             ->post(route('login'), [
                 'email' => 'student@example.com',
                 'password' => 'Password1!',
+                'captcha_answer' => session('login_captcha'),
             ])
             ->assertRedirect(route('login'))
             ->assertSessionHasErrors(['email' => 'Your account is pending administrator approval.']);
@@ -129,11 +146,13 @@ class AuthenticationTest extends TestCase
             ->assertSessionHas('success', 'If a student or instructor account uses that email, a password reset link has been sent.');
     }
 
-    public function test_instructor_can_register(): void
+    public function test_public_registration_cannot_create_an_instructor(): void
     {
-        $this->get(route('register'));
+        $this->get(route('register'))
+            ->assertOk()
+            ->assertDontSee('<option value="instructor"', false);
 
-        $this->post(route('register'), [
+        $response = $this->from(route('register'))->post(route('register'), [
             'name' => 'Instructor User',
             'email' => 'instructor@example.com',
             'role' => 'instructor',
@@ -141,20 +160,25 @@ class AuthenticationTest extends TestCase
             'password_confirmation' => 'Password1!',
             'captcha' => session('registration_captcha'),
             'captcha_answer' => session('registration_captcha'),
-        ])->assertRedirect(route('login'));
-
-        $this->assertDatabaseHas('users', [
-            'email' => 'instructor@example.com',
-            'role' => 'instructor',
-            'is_approved' => true,
         ]);
 
-        $this->post(route('login'), [
+        $response->assertRedirect(route('register'));
+        $response->assertSessionHasErrors('role');
+        $this->assertDatabaseMissing('users', [
             'email' => 'instructor@example.com',
-            'password' => 'Password1!',
-        ])->assertRedirect(route('dashboard.instructor'));
+            'role' => 'instructor',
+        ]);
 
-        $this->assertAuthenticated();
+        $this->assertGuest();
+    }
+
+    public function test_non_instructor_cannot_access_instructor_dashboard_routes(): void
+    {
+        $student = User::factory()->create(['role' => 'student']);
+
+        $this->actingAs($student)
+            ->get(route('dashboard.instructor'))
+            ->assertForbidden();
     }
 
     public function test_authenticated_user_can_refresh_their_session_while_active(): void
@@ -182,10 +206,12 @@ class AuthenticationTest extends TestCase
         $user = User::factory()->create(['role' => 'student']);
         $rememberToken = $user->remember_token;
 
+        $this->get(route('login'));
         $response = $this->post(route('login'), [
             'email' => $user->email,
             'password' => 'password',
             'remember' => true,
+            'captcha_answer' => session('login_captcha'),
         ]);
 
         $response->assertRedirect(route('dashboard'));
@@ -197,6 +223,44 @@ class AuthenticationTest extends TestCase
 
         $this->assertNotNull($sessionCookie);
         $this->assertSame(0, $sessionCookie->getExpiresTime());
+    }
+
+    public function test_login_captcha_opens_in_a_modal_after_the_login_step_is_submitted(): void
+    {
+        $this->get(route('login'))
+            ->assertOk()
+            ->assertSee('id="captcha-modal"', false)
+            ->assertSee('role="dialog"', false)
+            ->assertSee("captchaModal.hidden = false", false)
+            ->assertSee("captchaAnswer.required = true", false);
+
+        $response = $this->getJson(route('login.captcha'))
+            ->assertOk()
+            ->assertJsonStructure(['captcha', 'token']);
+        $this->assertSame($response->json('captcha'), session('login_captcha'));
+        $this->assertSame($response->json('token'), csrf_token());
+    }
+
+    public function test_login_rejects_an_invalid_captcha_before_dashboard_access(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'captcha-login@example.com',
+            'role' => 'student',
+            'password' => Hash::make('Password1!'),
+        ]);
+
+        $this->get(route('login'));
+
+        $this->from(route('login'))
+            ->post(route('login'), [
+                'email' => $user->email,
+                'password' => 'Password1!',
+                'captcha_answer' => 'ZZZZZZ',
+            ])
+            ->assertRedirect(route('login'))
+            ->assertSessionHasErrors('captcha_answer');
+
+        $this->assertGuest();
     }
 
     public function test_old_remember_cookie_cannot_restore_an_account(): void
@@ -360,12 +424,28 @@ class AuthenticationTest extends TestCase
         ]);
     }
 
+    public function test_registration_requires_first_and_last_name_but_not_middle_name(): void
+    {
+        $this->get(route('register'));
+
+        $this->from(route('register'))->post(route('register'), [
+            'name' => 'Student User',
+            'email' => 'missing-names@example.com',
+            'role' => 'student',
+            'password' => 'Password1!',
+            'password_confirmation' => 'Password1!',
+            'captcha_answer' => session('registration_captcha'),
+        ])->assertSessionHasErrors(['first_name', 'last_name']);
+
+        $this->assertDatabaseMissing('users', ['email' => 'missing-names@example.com']);
+    }
+
     public function test_registration_rejects_digits_in_names_for_every_role(): void
     {
         $nameInputs = [
             'student' => ['first_name' => 'Jane2', 'last_name' => 'Smith'],
-            'instructor' => ['name' => 'Jane2 Smith'],
-            'admin' => ['name' => 'Jane Smith2'],
+            'instructor' => ['first_name' => 'Jane2', 'last_name' => 'Smith'],
+            'admin' => ['first_name' => 'Jane', 'last_name' => 'Smith2'],
         ];
 
         foreach ($nameInputs as $role => $names) {
@@ -382,10 +462,10 @@ class AuthenticationTest extends TestCase
                 'captcha_answer' => $captcha,
             ]));
 
-            $response->assertSessionHasErrors(array_key_first($names));
+            $field = collect($names)->search(fn ($value) => str_contains((string) $value, '2'));
+            $response->assertSessionHasErrors($field);
             $this->assertDatabaseMissing('users', ['email' => $email]);
 
-            $field = array_key_first($names);
             $fieldLabel = $field === 'name' ? 'Name' : ucfirst(str_replace('_', ' ', $field));
             $fieldId = $field === 'name' ? 'name' : str_replace('_', '-', $field);
 
@@ -404,9 +484,11 @@ class AuthenticationTest extends TestCase
                 'password' => Hash::make('Password1!'),
             ]);
 
+            $this->get(route('login'));
             $this->post(route('login'), [
                 'email' => $role . '@example.com',
                 'password' => 'Password1!',
+                'captcha_answer' => session('login_captcha'),
             ])->assertRedirect(route($role === 'instructor' ? 'dashboard.instructor' : 'dashboard'));
 
             $this->assertAuthenticated();
@@ -449,10 +531,12 @@ class AuthenticationTest extends TestCase
             'password' => Hash::make('Password1!'),
         ]);
 
+        $this->get(route('login'));
         $this->from(route('login'))
             ->post(route('login'), [
                 'email' => 'inactive@example.com',
                 'password' => 'Password1!',
+                'captcha_answer' => session('login_captcha'),
             ])
             ->assertRedirect(route('login'))
             ->assertSessionHasErrors([
@@ -467,7 +551,8 @@ class AuthenticationTest extends TestCase
         $this->get(route('register'));
 
         $response = $this->post(route('register'), [
-            'name' => 'Student User',
+            'first_name' => 'Student',
+            'last_name' => 'User',
             'email' => 'student@example.com',
             'role' => 'student',
             'password' => 'Password1!',
@@ -486,7 +571,8 @@ class AuthenticationTest extends TestCase
         $captcha = session('registration_captcha');
 
         $this->post(route('register'), [
-            'name' => '  <b>Student User</b>  ',
+            'first_name' => '  <b>Student</b>  ',
+            'last_name' => 'User',
             'email' => 'student@example.com',
             'role' => 'student',
             'password' => 'Password1!',

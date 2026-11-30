@@ -237,12 +237,32 @@ class DashboardController extends Controller
 
     private function studentCourseEditorSections(): Collection
     {
-        return InstructorCourseEditorSection::with([
+        $sections = InstructorCourseEditorSection::with([
             'learningModules' => fn ($query) => $query
                 ->with(['topics', 'instructor'])
                 ->where('is_locked', false)
                 ->orderBy('id'),
-        ])->orderBy('instructor_id')->orderBy('sort_order')->get();
+        ])->orderBy('sort_order')->orderBy('id')->get();
+
+        return $sections
+            ->groupBy(fn (InstructorCourseEditorSection $section) => preg_replace(
+                '/[^A-Z0-9]/',
+                '',
+                strtoupper($section->title),
+            ))
+            ->map(function (Collection $matches) {
+                $section = $matches->first();
+                $modules = $matches
+                    ->flatMap(fn (InstructorCourseEditorSection $match) => $match->learningModules)
+                    ->unique('id')
+                    ->values();
+
+                $section->setRelation('learningModules', $modules);
+
+                return $section;
+            })
+            ->sortBy(fn (InstructorCourseEditorSection $section) => $section->sort_order)
+            ->values();
     }
 
     public function markTopicCompleted(LearningModuleTopic $topic)
@@ -589,7 +609,7 @@ class DashboardController extends Controller
                 ->with('quiz_notice', 'You have used all ' . $attemptLimit . ' attempts for this quiz.');
         }
 
-        $questions = $this->quizQuestionItems($quiz);
+        $questions = $this->shuffledQuizQuestions($this->quizQuestionItems($quiz));
 
         return View::make('dashboard.quiz', [
             'user' => auth()->user(),
@@ -623,21 +643,46 @@ class DashboardController extends Controller
         abort_if($questions->isEmpty(), 404);
 
         $submittedAnswers = $request->input('answers');
-        if (! is_array($submittedAnswers)
-            || array_keys($submittedAnswers) !== range(0, $questions->count() - 1)) {
-            throw ValidationException::withMessages([
-                'answers' => 'Answer every question before submitting the quiz.',
+        $structuredAnswers = is_array($submittedAnswers)
+            && ($submittedAnswers === [] || is_array(reset($submittedAnswers)));
+
+        if ($structuredAnswers) {
+            $data = $request->validate([
+                'answers' => ['required', 'array', 'size:' . $questions->count()],
+                'answers.*.question_id' => ['required', 'integer', 'distinct'],
+                'answers.*.answer' => ['required', 'string', 'max:255'],
             ]);
+            $questionsById = $questions->keyBy(fn (QuizQuestion $question) => $question->getKey());
+            $submittedQuestionIds = collect($data['answers'])->pluck('question_id')->map(fn ($id) => (int) $id);
+            $expectedQuestionIds = $questions->modelKeys();
+            sort($expectedQuestionIds);
+            abort_if(
+                $submittedQuestionIds->sort()->values()->all()
+                    !== $expectedQuestionIds,
+                422,
+                'The quiz questions changed. Refresh the quiz and try again.',
+            );
+
+            $questions = collect($data['answers'])
+                ->map(fn (array $item) => $questionsById->get((int) $item['question_id']));
+            $answers = collect($data['answers'])->pluck('answer')->all();
+        } else {
+            if (! is_array($submittedAnswers)
+                || array_keys($submittedAnswers) !== range(0, $questions->count() - 1)) {
+                throw ValidationException::withMessages([
+                    'answers' => 'Answer every question before submitting the quiz.',
+                ]);
+            }
+
+            $answers = $request->validate([
+                'answers' => ['required', 'array', 'size:' . $questions->count()],
+                'answers.*' => ['required', 'string', 'max:255'],
+            ])['answers'];
         }
 
-        $data = $request->validate([
-            'answers' => ['required', 'array', 'size:' . $questions->count()],
-            'answers.*' => ['required', 'string', 'max:255'],
-        ]);
-
         $totalQuestions = $questions->count();
-        $review = $questions->values()->map(function ($question, $index) use ($data): array {
-            $answer = $data['answers'][$index];
+        $review = $questions->values()->map(function ($question, $index) use ($answers): array {
+            $answer = $answers[$index];
             $correctAnswer = (string) $question->correct_answer;
             $isCorrect = $question->type === 'identification'
                 ? in_array(mb_strtolower(trim($answer)), array_map(
@@ -700,9 +745,8 @@ class DashboardController extends Controller
             'passing_score' => $quiz->passing_score,
             'attempt_number' => $attemptNumber,
             'attempt_limit' => $attemptLimit,
-            'can_retake' => $attemptLimit === 0
-                ? $percentage < $quiz->passing_score
-                : $attemptNumber < $attemptLimit,
+            'can_retake' => $percentage < $quiz->passing_score
+                && ($attemptLimit === 0 || $attemptNumber < $attemptLimit),
             'review' => $review,
         ]);
     }
@@ -1138,15 +1182,23 @@ class DashboardController extends Controller
     public function updateModuleTopic(Request $request, LearningModuleTopic $topic)
     {
         abort_unless($topic->learningModule->user_id === auth()->id(), 403);
+        $returnToVideos = $request->input('return_to') === 'videos';
+        if ($returnToVideos) {
+            abort_unless($topic->type === 'video', 404);
+        }
         $request->merge(InputSanitizer::clean($request->all()));
 
-        $data = $request->validate([
+        $validator = Validator::make($request->all(), [
             'title' => ['sometimes', 'required', 'string', 'max:255'],
             'type' => ['sometimes', 'required', 'in:video,quiz,lesson'],
             'content_type' => ['sometimes', 'in:pdf,text'],
             'content' => ['nullable', 'string', 'max:20000'],
             'lesson_text' => ['nullable', 'string', 'max:20000'],
         ]);
+        if ($returnToVideos && $validator->fails()) {
+            throw (new ValidationException($validator))->redirectTo(route('dashboard.instructor') . '#videos');
+        }
+        $data = $validator->validate();
         abort_if(empty($data), 422, 'No changes provided.');
 
         $targetType = $data['type'] ?? $topic->type;
@@ -1164,6 +1216,10 @@ class DashboardController extends Controller
         }
 
         $topic->update($data);
+
+        if ($returnToVideos) {
+            return redirect()->to(route('dashboard.instructor') . '#videos')->with('success', 'Video lesson title updated.');
+        }
 
         return response()->json(['success' => true, 'topic' => $topic]);
     }
@@ -1199,14 +1255,22 @@ class DashboardController extends Controller
         ]);
     }
 
-    public function destroyModuleTopic(LearningModuleTopic $topic)
+    public function destroyModuleTopic(Request $request, LearningModuleTopic $topic)
     {
         abort_unless($topic->learningModule->user_id === auth()->id(), 403);
+        $returnToVideos = $request->input('return_to') === 'videos';
+        if ($returnToVideos) {
+            abort_unless($topic->type === 'video', 404);
+        }
         $lessonPdfPath = $topic->lesson_pdf_path;
         $topic->delete();
 
         if ($lessonPdfPath && ! Storage::disk('public')->delete($lessonPdfPath)) {
             throw new \RuntimeException('The lesson was deleted, but its stored PDF could not be removed.');
+        }
+
+        if ($returnToVideos) {
+            return redirect()->to(route('dashboard.instructor') . '#videos')->with('success', 'Video lesson deleted.');
         }
 
         return response()->json(['success' => true]);
@@ -1490,6 +1554,22 @@ class DashboardController extends Controller
         ])]);
     }
 
+    private function shuffledQuizQuestions(Collection $questions): Collection
+    {
+        if ($questions->count() < 2) {
+            return $questions;
+        }
+
+        $originalOrder = $questions->map(fn (QuizQuestion $question) => $question->getKey())->all();
+        $shuffled = $questions->shuffle()->values();
+
+        if ($shuffled->map(fn (QuizQuestion $question) => $question->getKey())->all() === $originalOrder) {
+            $shuffled->push($shuffled->shift());
+        }
+
+        return $shuffled->values();
+    }
+
     public function storeModule(Request $request)
     {
         abort_if(auth()->user()?->role !== 'instructor', 403);
@@ -1607,7 +1687,7 @@ class DashboardController extends Controller
         abort_if(auth()->user()?->role !== 'instructor', 403);
         $request->merge(InputSanitizer::clean($request->all()));
 
-        $data = $request->validate([
+        $validator = Validator::make($request->all(), [
             'learning_module_id' => [
                 'required',
                 'integer',
@@ -1623,6 +1703,10 @@ class DashboardController extends Controller
         ], [
             'youtube_url.regex' => 'Enter a valid YouTube watch or youtu.be link.',
         ]);
+        if ($validator->fails()) {
+            throw (new ValidationException($validator))->redirectTo(route('dashboard.instructor') . '#videos');
+        }
+        $data = $validator->validated();
 
         $module = LearningModule::where('user_id', auth()->id())->findOrFail($data['learning_module_id']);
         $module->topics()->create([
@@ -1641,7 +1725,23 @@ class DashboardController extends Controller
         abort_unless($tutorialVideo->user_id === auth()->id(), 403);
         $tutorialVideo->delete();
 
-        return redirect()->route('dashboard.instructor')->with('success', 'Tutorial video was deleted.');
+        return redirect()->to(route('dashboard.instructor') . '#videos')->with('success', 'Tutorial video was deleted.');
+    }
+
+    public function updateTutorialVideo(Request $request, TutorialVideo $tutorialVideo)
+    {
+        abort_unless(auth()->user()?->role === 'instructor' && $tutorialVideo->user_id === auth()->id(), 403);
+        $request->merge(InputSanitizer::clean($request->all()));
+        $validator = Validator::make($request->all(), [
+            'title' => ['required', 'string', 'max:255'],
+        ]);
+        if ($validator->fails()) {
+            throw (new ValidationException($validator))->redirectTo(route('dashboard.instructor') . '#videos');
+        }
+
+        $tutorialVideo->update($validator->validated());
+
+        return redirect()->to(route('dashboard.instructor') . '#videos')->with('success', 'Tutorial video title updated.');
     }
 
     public function admin()

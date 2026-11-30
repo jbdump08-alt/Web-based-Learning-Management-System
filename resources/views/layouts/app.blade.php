@@ -188,32 +188,115 @@
             const controlledSidebar = document.getElementById(toggle.getAttribute('aria-controls'));
             const shell = toggle.closest('[data-dashboard-shell]')
                 || controlledSidebar?.closest('[data-dashboard-shell]');
-            if (!shell) {
+            if (!shell || shell.dataset.sidebarNavigationReady === 'true') {
                 return;
             }
 
+            shell.dataset.sidebarNavigationReady = 'true';
             const desktopSidebar = window.matchMedia('(min-width: 1025px)');
-            const syncSidebarState = function () {
-                if (desktopSidebar.matches) {
-                    shell.classList.remove('sidebar-open');
-                    toggle.setAttribute('aria-expanded', String(!shell.classList.contains('sidebar-collapsed')));
-                } else {
-                    shell.classList.remove('sidebar-collapsed');
-                    toggle.setAttribute('aria-expanded', String(shell.classList.contains('sidebar-open')));
+            const sidebar = shell.querySelector('.sidebar');
+            const relatedToggles = Array.from(document.querySelectorAll('.sidebar-toggle')).filter(function (candidate) {
+                return document.getElementById(candidate.getAttribute('aria-controls')) === sidebar;
+            });
+            const closeButton = document.createElement('button');
+            const backdrop = document.createElement('button');
+
+            closeButton.type = 'button';
+            closeButton.className = 'sidebar-close';
+            closeButton.setAttribute('aria-label', 'Close navigation sidebar');
+            closeButton.innerHTML = '<i class="fas fa-times" aria-hidden="true"></i>';
+            sidebar?.prepend(closeButton);
+
+            backdrop.type = 'button';
+            backdrop.className = 'sidebar-backdrop';
+            backdrop.setAttribute('aria-label', 'Close navigation sidebar');
+            backdrop.hidden = true;
+            shell.appendChild(backdrop);
+
+            const syncToggleState = function () {
+                const isDesktop = desktopSidebar.matches;
+                const isExpanded = isDesktop
+                    ? !shell.classList.contains('sidebar-collapsed')
+                    : shell.classList.contains('sidebar-open');
+
+                relatedToggles.forEach(function (candidate) {
+                    candidate.setAttribute('aria-expanded', String(isExpanded));
+                });
+                document.querySelector('[data-admin-more][aria-controls="' + sidebar?.id + '"]')
+                    ?.setAttribute('aria-expanded', String(isExpanded));
+                backdrop.hidden = isDesktop || !isExpanded;
+                document.body.classList.toggle('sidebar-navigation-open', !isDesktop && isExpanded);
+                sidebar?.setAttribute('aria-hidden', String(!isDesktop && !isExpanded));
+                if (sidebar) {
+                    sidebar.inert = !isDesktop && !isExpanded;
                 }
             };
 
-            syncSidebarState();
-            desktopSidebar.addEventListener('change', syncSidebarState);
-            toggle.addEventListener('click', function () {
+            const syncViewport = function () {
                 if (desktopSidebar.matches) {
-                    const isCollapsed = shell.classList.toggle('sidebar-collapsed');
-                    toggle.setAttribute('aria-expanded', String(!isCollapsed));
+                    shell.classList.remove('sidebar-open');
+                } else {
+                    shell.classList.remove('sidebar-collapsed');
+                }
+
+                syncToggleState();
+            };
+
+            const closeSidebar = function (restoreFocus) {
+                if (desktopSidebar.matches) {
                     return;
                 }
 
-                const isOpen = shell.classList.toggle('sidebar-open');
-                toggle.setAttribute('aria-expanded', String(isOpen));
+                shell.classList.remove('sidebar-open');
+                syncToggleState();
+                if (restoreFocus) {
+                    const visibleToggle = relatedToggles.find(function (candidate) {
+                        return candidate.getClientRects().length > 0;
+                    }) || document.querySelector('[data-admin-more][aria-controls="' + sidebar?.id + '"]');
+                    visibleToggle?.focus();
+                }
+            };
+
+            syncViewport();
+            desktopSidebar.addEventListener('change', syncViewport);
+            relatedToggles.forEach(function (candidate) {
+                candidate.addEventListener('click', function () {
+                    if (desktopSidebar.matches) {
+                        shell.classList.toggle('sidebar-collapsed');
+                    } else {
+                        shell.classList.toggle('sidebar-open');
+                        if (shell.classList.contains('sidebar-open')) {
+                            window.requestAnimationFrame(function () {
+                                closeButton.focus();
+                            });
+                        }
+                    }
+
+                    syncToggleState();
+                });
+            });
+
+            closeButton.addEventListener('click', function () {
+                closeSidebar(true);
+            });
+            backdrop.addEventListener('click', function () {
+                closeSidebar(true);
+            });
+            sidebar?.querySelectorAll('a, button').forEach(function (control) {
+                control.addEventListener('click', function () {
+                    window.setTimeout(function () {
+                        closeSidebar(false);
+                    }, 0);
+                });
+            });
+            document.addEventListener('keydown', function (event) {
+                if (event.key === 'Escape' && shell.classList.contains('sidebar-open')) {
+                    closeSidebar(true);
+                }
+            });
+            new MutationObserver(syncToggleState).observe(shell, {
+                attributes: true,
+                attributeFilter: ['class']
             });
         });
 
@@ -459,5 +542,14 @@
         }
     </script>
     @stack('scripts')
+    @guest
+        <script>
+            window.addEventListener('pageshow', function (event) {
+                if (event.persisted) {
+                    window.location.reload();
+                }
+            });
+        </script>
+    @endguest
 </body>
 </html>

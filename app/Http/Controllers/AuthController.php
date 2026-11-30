@@ -18,7 +18,23 @@ class AuthController extends Controller
 {
     public function showLogin()
     {
-        return View::make('auth.login');
+        session(['login_captcha' => $this->generateCaptcha()]);
+
+        return response()->view('auth.login')->withHeaders([
+            'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
+            'Pragma' => 'no-cache',
+            'Expires' => '0',
+        ]);
+    }
+
+    public function refreshLoginCaptcha(Request $request)
+    {
+        $request->session()->put('login_captcha', $this->generateCaptcha());
+
+        return response()->json([
+            'captcha' => session('login_captcha'),
+            'token' => csrf_token(),
+        ]);
     }
 
     public function login(Request $request)
@@ -26,8 +42,16 @@ class AuthController extends Controller
         $credentials = $request->validate([
             'email' => ['required', 'email'],
             'password' => ['required', 'string'],
+            'captcha_answer' => ['required', 'string', 'size:6', 'alpha_num', function ($attribute, $value, $fail) {
+                $expected = session('login_captcha');
+
+                if (! is_string($expected) || ! hash_equals($expected, Str::upper((string) $value))) {
+                    $fail('The CAPTCHA code is incorrect.');
+                }
+            }],
         ]);
 
+        unset($credentials['captcha_answer']);
         $credentials['email'] = strtolower(trim($credentials['email']));
 
         $user = User::where('email', $credentials['email'])->first();
@@ -63,6 +87,7 @@ class AuthController extends Controller
         }
 
         $request->session()->regenerate();
+        $request->session()->forget('login_captcha');
 
         $defaultDashboard = $user->role === 'instructor'
             ? route('dashboard.instructor')
@@ -73,9 +98,13 @@ class AuthController extends Controller
 
     public function showRegister()
     {
-        session(['registration_captcha' => (string) random_int(100000, 999999)]);
+        session(['registration_captcha' => $this->generateCaptcha()]);
 
-        return View::make('auth.register');
+        return response()->view('auth.register')->withHeaders([
+            'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
+            'Pragma' => 'no-cache',
+            'Expires' => '0',
+        ]);
     }
 
     public function showForgotPassword()
@@ -162,31 +191,18 @@ class AuthController extends Controller
         ]);
 
         $data = $request->validate([
-            'name' => [
-                'nullable',
-                'string',
-                'max:255',
-                'regex:/^(?=.*[A-Za-z])[A-Za-z ]+$/',
-                Rule::requiredIf(fn () => $request->input('role') !== 'student'
-                    && blank($request->input('first_name'))
-                    && blank($request->input('last_name'))),
-            ],
             'first_name' => [
-                'nullable',
+                'required',
                 'string',
                 'max:100',
                 'regex:/^(?=.*[A-Za-z])[A-Za-z ]+$/',
-                Rule::requiredIf(fn () => $request->input('role') === 'student'
-                    && blank($request->input('name'))),
             ],
             'middle_name' => ['nullable', 'string', 'max:100', 'regex:/^(?=.*[A-Za-z])[A-Za-z ]+$/'],
             'last_name' => [
-                'nullable',
+                'required',
                 'string',
                 'max:100',
                 'regex:/^(?=.*[A-Za-z])[A-Za-z ]+$/',
-                Rule::requiredIf(fn () => $request->input('role') === 'student'
-                    && blank($request->input('name'))),
             ],
             'email' => ['required', 'email', 'max:255', 'unique:users,email', 'regex:/^[^@\s]*[A-Za-z][^@\s]*@/'],
             'password' => [
@@ -199,15 +215,15 @@ class AuthController extends Controller
                 'regex:/[0-9]/',
                 'regex:/[@$!%*#?&]/',
             ],
-            'role' => ['required', 'in:student,instructor'],
-            'captcha' => ['required', 'digits:6', 'same:captcha_answer'],
-            'captcha_answer' => ['required', 'digits:6', function ($attribute, $value, $fail) {
-                if (! hash_equals((string) session('registration_captcha'), (string) $value)) {
+            'role' => ['required', Rule::in(['student'])],
+            'captcha_answer' => ['required', 'string', 'size:6', 'alpha_num', function ($attribute, $value, $fail) {
+                $expected = session('registration_captcha');
+
+                if (! is_string($expected) || ! hash_equals($expected, Str::upper((string) $value))) {
                     $fail('The CAPTCHA code is incorrect.');
                 }
             }],
         ], [
-            'name.regex' => 'Name can contain letters and spaces only. Numbers are not allowed.',
             'first_name.regex' => 'First name can contain letters and spaces only. Numbers are not allowed.',
             'middle_name.regex' => 'Middle name can contain letters and spaces only. Numbers are not allowed.',
             'last_name.regex' => 'Last name can contain letters and spaces only. Numbers are not allowed.',
@@ -215,26 +231,24 @@ class AuthController extends Controller
             'password.regex' => 'Password must include an uppercase letter, a lowercase letter, a number, and a symbol.',
         ]);
 
-        $name = $data['name'] ?? trim(implode(' ', array_filter([
-            $data['first_name'] ?? null,
+        $name = trim(implode(' ', array_filter([
+            $data['first_name'],
             $data['middle_name'] ?? null,
-            $data['last_name'] ?? null,
+            $data['last_name'],
         ])));
 
         $user = User::create([
             'name' => $name,
             'email' => $data['email'],
-            'role' => $data['role'],
+            'role' => 'student',
             'password' => Hash::make($data['password']),
-            'is_approved' => $data['role'] !== 'student',
+            'is_approved' => false,
         ]);
 
         session()->forget('registration_captcha');
 
         return Redirect::route('login')
-            ->with('success', $data['role'] === 'student'
-                ? 'Registration successful. Your account is pending administrator approval.'
-                : 'Registration successful. Please log in.')
+            ->with('success', 'Registration successful. Your account is pending administrator approval.')
             ->with('registered_email', $data['email']);
     }
 
@@ -246,5 +260,17 @@ class AuthController extends Controller
         $request->session()->regenerateToken();
 
         return Redirect::route($request->boolean('to_login') ? 'login' : 'home');
+    }
+
+    private function generateCaptcha(): string
+    {
+        $characters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        $captcha = '';
+
+        for ($index = 0; $index < 6; $index++) {
+            $captcha .= $characters[random_int(0, strlen($characters) - 1)];
+        }
+
+        return $captcha;
     }
 }

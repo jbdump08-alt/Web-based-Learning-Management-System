@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Models\Announcement;
 use App\Models\LearningModule;
 use App\Models\InstructorCourseEditorSection;
 use App\Models\Quiz;
@@ -520,12 +519,6 @@ class LearningModuleTest extends TestCase
             'original_filename' => 'recent.pdf',
             'is_locked' => false,
         ]);
-        Announcement::create([
-            'learning_module_id' => $module->id,
-            'user_id' => $instructor->id,
-            'title' => 'Schedule update',
-            'body' => 'The practical session starts at 9 AM.',
-        ]);
         $quiz = Quiz::create([
             'user_id' => $instructor->id,
             'learning_module_id' => $module->id,
@@ -689,6 +682,41 @@ class LearningModuleTest extends TestCase
             ->assertOk()
             ->assertSee('5 competencies · 2 items · 100% complete', false)
             ->assertSee('1 item · 100% complete', false);
+    }
+
+    public function test_student_courses_merge_matching_qualifications_from_multiple_instructors(): void
+    {
+        $student = User::factory()->create(['role' => 'student']);
+        $firstInstructor = User::factory()->create(['role' => 'instructor']);
+        $secondInstructor = User::factory()->create(['role' => 'instructor']);
+        $firstQualification = InstructorCourseEditorSection::create([
+            'instructor_id' => $firstInstructor->id,
+            'title' => 'BARISTA NC II',
+            'sort_order' => 0,
+        ]);
+        $secondQualification = InstructorCourseEditorSection::create([
+            'instructor_id' => $secondInstructor->id,
+            'title' => 'BARISTA NCII',
+            'sort_order' => 0,
+        ]);
+
+        foreach ([[$firstQualification, $firstInstructor], [$secondQualification, $secondInstructor]] as $index => [$qualification, $instructor]) {
+            LearningModule::create([
+                'user_id' => $instructor->id,
+                'instructor_course_editor_section_id' => $qualification->id,
+                'competency_key' => $index === 0 ? 'prepare-espresso' : 'texture-milk',
+                'name' => $index === 0 ? 'Prepare espresso' : 'Texture milk',
+                'type' => 'COMPETENCY',
+                'description' => 'Barista competency.',
+                'content_type' => 'text',
+                'is_locked' => false,
+            ]);
+        }
+
+        $response = $this->actingAs($student)->get(route('dashboard.student'))->assertOk();
+        $response->assertSee('5 competencies · 2 items · 0% complete', false);
+
+        self::assertSame(1, substr_count($response->getContent(), 'data-open-qualification="'));
     }
 
     public function test_instructor_can_upload_a_pdf_module(): void
@@ -968,7 +996,7 @@ class LearningModuleTest extends TestCase
 
         $this->actingAs($instructor)
             ->delete(route('dashboard.instructor.tutorial-videos.destroy', $tutorialVideo))
-            ->assertRedirect(route('dashboard.instructor'));
+            ->assertRedirect(route('dashboard.instructor') . '#videos');
         $this->assertDatabaseMissing('tutorial_videos', ['id' => $tutorialVideo->id]);
     }
 

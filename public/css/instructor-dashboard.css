@@ -257,7 +257,8 @@
             bottom: 0;
             left: 0;
             display: grid;
-            grid-template-columns: repeat(5, minmax(0, 1fr));
+            grid-auto-flow: column;
+            grid-auto-columns: minmax(0, 1fr);
             border-top: 1px solid #dfe5ed;
             background: #fff;
             box-shadow: 0 -3px 14px rgba(0,43,94,.08);
@@ -284,6 +285,16 @@
         .instructor-app-shell .dashboard-mobile-nav a:focus-visible {
             outline: 3px solid #003f88;
             outline-offset: -3px;
+        }
+    }
+
+    @media (min-width: 769px) and (max-width: 1024px) {
+        .instructor-app-shell .dashboard-mobile-nav {
+            display: none;
+        }
+
+        .instructor-main {
+            padding-bottom: 18px;
         }
     }
 

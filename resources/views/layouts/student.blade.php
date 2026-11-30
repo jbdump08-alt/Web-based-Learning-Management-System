@@ -2992,6 +2992,16 @@
                 padding-left: 42px;
             }
         }
+
+        @media (min-width: 769px) and (max-width: 1024px) {
+            .student-mobile-nav {
+                display: none;
+            }
+
+            .dashboard-container {
+                padding-bottom: 18px;
+            }
+        }
     
         @media (max-width: 600px) {
             .dashboard-actions > .btn,

@@ -170,12 +170,24 @@
 
         <h3 class="admin-section-title admin-panel-section" id="students" data-admin-section="students"><i class="fas fa-users"></i> Student Scores and Module Activity</h3>
         <div class="module-card admin-panel admin-panel-section" data-admin-section="students">
+            <div class="module-body">
+                <label class="form-label" for="admin-student-filter">Filter all student tables by student</label>
+                <select class="form-select" id="admin-student-filter">
+                    <option value="">All students</option>
+                    @foreach (($users ?? collect())->where('role', 'student')->sortBy('name') as $filterStudent)
+                        <option value="{{ $filterStudent->id }}">{{ $filterStudent->name }} ({{ $filterStudent->email }})</option>
+                    @endforeach
+                </select>
+                <p class="admin-note mt-2 mb-0">This filter applies to the three tables below. Report Center exports include all records.</p>
+            </div>
+        </div>
+        <div class="module-card admin-panel admin-panel-section" data-admin-section="students">
             <div class="module-header"><h4 class="module-title">Student Quiz Scores</h4></div>
             <div class="module-body table-responsive">
                 <table id="student-scores-table" class="table admin-table"><thead><tr><th>Student Name</th><th>Email</th><th>Quiz</th><th>Module</th><th>Score</th><th>Result</th><th>Submitted</th></tr></thead>
                     <tbody>
                         @forelse ($quizAttempts ?? [] as $attempt)
-                            <tr>
+                            <tr data-student-id="{{ $attempt->student_id }}">
                                 <td>{{ $attempt->student->name }}</td>
                                 <td>{{ $attempt->student->email }}</td>
                                 <td>{{ $attempt->quiz->title }}</td>
@@ -189,6 +201,7 @@
                         @endforelse
                     </tbody>
                 </table>
+                <p class="admin-note" data-student-filter-empty="student-scores-table" role="status" hidden>No quiz scores found for this student.</p>
             </div>
         </div>
 
@@ -200,7 +213,7 @@
                     <thead><tr><th>Student Name</th><th>Email</th><th>Module</th><th>Topic</th><th>Opened</th><th>Completed</th></tr></thead>
                     <tbody>
                         @forelse ($moduleActivity ?? [] as $activity)
-                            <tr>
+                            <tr data-student-id="{{ $activity->student_id }}">
                                 <td>{{ $activity->student->name }}</td>
                                 <td>{{ $activity->student->email }}</td>
                                 <td>{{ $activity->learningModule->name }}</td>
@@ -213,6 +226,7 @@
                         @endforelse
                     </tbody>
                 </table>
+                <p class="admin-note" data-student-filter-empty="module-activity-table" role="status" hidden>No lesson activity found for this student.</p>
             </div>
         </div>
 
@@ -223,7 +237,7 @@
                 <table id="at-risk-students-table" class="table admin-table"><thead><tr><th>Student Name</th><th>Email</th><th>Status</th></tr></thead>
                     <tbody>
                         @forelse (($quizAttempts ?? collect())->where('passed', false) as $attempt)
-                            <tr>
+                            <tr data-student-id="{{ $attempt->student_id }}">
                                 <td>{{ $attempt->student->name }}</td>
                                 <td>{{ $attempt->student->email }}</td>
                                 <td>{{ $attempt->quiz->title }}: {{ $attempt->percentage }}% (below {{ $attempt->quiz->passing_score }}%)</td>
@@ -233,7 +247,8 @@
                         @endforelse
                     </tbody>
                 </table>
-                <button type="button" class="btn btn-outline-primary" data-export-table="at-risk-students-table" data-export-filename="at-risk-students.csv"><i class="fas fa-download"></i> Export At-Risk List</button>
+                <p class="admin-note" data-student-filter-empty="at-risk-students-table" role="status" hidden>No failed quiz attempts found for this student.</p>
+                <button type="button" class="btn btn-outline-primary" data-export-table="at-risk-students-table" data-export-filename="at-risk-students.csv"><i class="fas fa-download"></i> Export Filtered At-Risk List</button>
             </div>
         </div>
 
@@ -365,6 +380,7 @@
         const header = document.querySelector('.student-dashboard-shell .dashboard-header');
         const validPanels = ['dashboard', 'reports', 'students', 'pending-approvals', 'courses', 'user-management', 'settings'];
         const selectAllUsers = document.getElementById('dashboard-select-all-users');
+        const studentFilter = document.getElementById('admin-student-filter');
         const reportForm = document.getElementById('admin-report-form');
         const reportStatus = document.getElementById('admin-report-status');
         const reportSelect = document.getElementById('reportType');
@@ -395,6 +411,25 @@
             });
         }
 
+        function filterStudentTables() {
+            document.querySelectorAll('[data-student-filter-empty]').forEach(function (message) {
+                const table = document.getElementById(message.dataset.studentFilterEmpty);
+                const rows = Array.from(table.querySelectorAll('tbody tr[data-student-id]'));
+                rows.forEach(function (row) {
+                    row.hidden = Boolean(studentFilter.value) && row.dataset.studentId !== studentFilter.value;
+                });
+                table.querySelectorAll('tbody tr:not([data-student-id])').forEach(function (row) {
+                    row.hidden = Boolean(studentFilter.value);
+                });
+                message.hidden = !studentFilter.value || rows.some(function (row) { return !row.hidden; });
+            });
+        }
+
+        if (studentFilter) {
+            studentFilter.addEventListener('change', filterStudentTables);
+            filterStudentTables();
+        }
+
         function showAdminPanel(panelName) {
             sections.forEach(function (section) {
                 section.style.display = section.dataset.adminSection === panelName ? '' : 'none';
@@ -405,8 +440,9 @@
             });
         }
 
-        function exportTableAsCsv(table, filename) {
+        function exportTableAsCsv(table, filename, visibleOnly = false) {
             const rows = Array.from(table.querySelectorAll('tr'))
+                .filter(function (row) { return !visibleOnly || !row.hidden; })
                 .map(function (row) {
                     return {
                         isPlaceholder: Boolean(row.querySelector('.admin-note')),
@@ -532,6 +568,7 @@
 
             const previewTable = report.table.cloneNode(true);
             previewTable.removeAttribute('id');
+            previewTable.querySelectorAll('tr[hidden]').forEach(function (row) { row.hidden = false; });
             previewTable.classList.add('admin-report-preview-table');
             const dataRows = Array.from(previewTable.querySelectorAll('tbody tr'))
                 .filter(function (row) { return !row.querySelector('.admin-note'); });
@@ -579,7 +616,7 @@
             button.addEventListener('click', function () {
                 const table = document.getElementById(button.dataset.exportTable);
                 if (table) {
-                    exportTableAsCsv(table, button.dataset.exportFilename);
+                    exportTableAsCsv(table, button.dataset.exportFilename, true);
                 }
             });
         });
@@ -610,6 +647,7 @@
 
                 const printTable = report.table.cloneNode(true);
                 printTable.removeAttribute('id');
+                printTable.querySelectorAll('tr[hidden]').forEach(function (row) { row.hidden = false; });
                 printTable.classList.add('admin-report-print-table');
                 printReport.replaceChildren();
 

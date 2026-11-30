@@ -21,7 +21,7 @@
     @foreach ($navItems as $item)
         @if (($item['mobile'] ?? true) !== false)
             <a href="{{ $item['href'] ?? route($item['route']) }}" @if (!empty($item['panel'])) data-student-panel="{{ $item['panel'] }}" @endif class="{{ !empty($item['active']) ? 'active' : '' }}" @if (!empty($item['active'])) aria-current="page" @endif>
-                <i class="fas {{ $item['icon'] }}" aria-hidden="true"></i><span>{{ $item['mobile'] ?? $item['label'] }}</span>
+                <i class="fas {{ $item['icon'] }}" aria-hidden="true"></i><span>{{ is_string($item['mobile'] ?? null) ? $item['mobile'] : $item['label'] }}</span>
             </a>
         @endif
     @endforeach

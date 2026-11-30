@@ -200,6 +200,77 @@ class AdminUserManagementTest extends TestCase
             ->assertSee('Report Student');
     }
 
+    public function test_admin_student_filter_identifies_students_across_all_three_tables(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $instructor = User::factory()->create(['role' => 'instructor']);
+        $student = User::factory()->create([
+            'role' => 'student',
+            'name' => 'Shared Name',
+            'email' => 'first@example.com',
+        ]);
+        $otherStudent = User::factory()->create([
+            'role' => 'student',
+            'name' => 'Shared Name',
+            'email' => 'second@example.com',
+            'is_approved' => false,
+        ]);
+        $module = LearningModule::create([
+            'user_id' => $instructor->id,
+            'name' => 'Filter Module',
+            'type' => 'basic',
+            'description' => 'Filter test',
+            'file_path' => 'modules/filter.pdf',
+            'original_filename' => 'filter.pdf',
+        ]);
+        $topic = $module->topics()->create(['title' => 'Filter Lesson', 'type' => 'lesson']);
+        $quiz = Quiz::create([
+            'user_id' => $instructor->id,
+            'learning_module_id' => $module->id,
+            'title' => 'Filter Quiz',
+            'module' => 'Filter Module',
+            'duration_minutes' => 15,
+            'passing_score' => 70,
+            'question_type' => 'mcq',
+            'question_text' => 'Filter question',
+        ]);
+        foreach ([$student, $otherStudent] as $quizStudent) {
+            QuizAttempt::create([
+                'quiz_id' => $quiz->id,
+                'student_id' => $quizStudent->id,
+                'total_questions' => 5,
+                'correct_answers' => 1,
+                'percentage' => 20,
+                'passed' => false,
+                'submitted_at' => now(),
+            ]);
+        }
+        StudentTopicProgress::create([
+            'student_id' => $student->id,
+            'learning_module_id' => $module->id,
+            'learning_module_topic_id' => $topic->id,
+            'opened_at' => now(),
+        ]);
+
+        $response = $this->actingAs($admin)->get(route('dashboard.admin'))->assertOk();
+        $html = new \DOMDocument;
+        $previousErrorSetting = libxml_use_internal_errors(true);
+        $loaded = $html->loadHTML($response->getContent());
+        libxml_clear_errors();
+        libxml_use_internal_errors($previousErrorSetting);
+        $this->assertTrue($loaded);
+        $xpath = new \DOMXPath($html);
+
+        $this->assertSame(1, $xpath->query('//select[@id="admin-student-filter"]/option[@value="'.$student->id.'"]')->length);
+        $this->assertSame(1, $xpath->query('//select[@id="admin-student-filter"]/option[@value="'.$otherStudent->id.'"]')->length);
+        $this->assertSame(1, $xpath->query('//table[@id="student-scores-table"]//tr[@data-student-id="'.$student->id.'"]')->length);
+        $this->assertSame(1, $xpath->query('//table[@id="module-activity-table"]//tr[@data-student-id="'.$student->id.'"]')->length);
+        $this->assertSame(1, $xpath->query('//table[@id="at-risk-students-table"]//tr[@data-student-id="'.$student->id.'"]')->length);
+        $this->assertSame(1, $xpath->query('//table[@id="student-scores-table"]//tr[@data-student-id="'.$otherStudent->id.'"]')->length);
+        $this->assertSame(0, $xpath->query('//table[@id="module-activity-table"]//tr[@data-student-id="'.$otherStudent->id.'"]')->length);
+        $this->assertSame(3, $xpath->query('//*[@data-student-filter-empty and @hidden]')->length);
+    }
+
     public function test_admin_analytics_only_count_approved_students_and_their_recorded_progress(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
@@ -326,9 +397,11 @@ class AdminUserManagementTest extends TestCase
 
         auth()->logout();
 
+        $this->get(route('login'));
         $this->post(route('login'), [
             'email' => $student->email,
             'password' => 'Password1!',
+            'captcha_answer' => session('login_captcha'),
         ])->assertRedirect(route('dashboard'));
 
         $this->assertAuthenticatedAs($student);
@@ -363,17 +436,21 @@ class AdminUserManagementTest extends TestCase
         $this->assertDatabaseMissing('admin_password_reset_requests', ['id' => $resetRequest->id]);
 
         auth()->logout();
+        $this->get(route('login'));
         $this->from(route('login'))
             ->post(route('login'), [
                 'email' => $student->email,
                 'password' => 'OldPassword1!',
+                'captcha_answer' => session('login_captcha'),
             ])
             ->assertRedirect(route('login'))
             ->assertSessionHasErrors('email');
 
+        $this->get(route('login'));
         $this->post(route('login'), [
             'email' => $student->email,
             'password' => 'NewPassword2!',
+            'captcha_answer' => session('login_captcha'),
         ])->assertRedirect(route('dashboard'));
 
         $this->assertAuthenticatedAs($student);
@@ -409,10 +486,12 @@ class AdminUserManagementTest extends TestCase
             ->assertSee('No student accounts are waiting for approval.');
 
         auth()->logout();
+        $this->get(route('login'));
         $this->from(route('login'))
             ->post(route('login'), [
                 'email' => $student->email,
                 'password' => 'Password1!',
+                'captcha_answer' => session('login_captcha'),
             ])
             ->assertRedirect(route('login'))
             ->assertSessionHasErrors(['email' => 'Your account registration was declined. Please contact an administrator.']);
@@ -462,17 +541,21 @@ class AdminUserManagementTest extends TestCase
 
         auth()->logout();
 
+        $this->get(route('login'));
         $this->post(route('login'), [
             'email' => 'student-created@example.com',
             'password' => 'Password1!',
+            'captcha_answer' => session('login_captcha'),
         ])->assertRedirect(route('dashboard'));
 
         $this->assertAuthenticatedAs(User::where('email', 'student-created@example.com')->firstOrFail());
         $this->post(route('logout'));
 
+        $this->get(route('login'));
         $this->post(route('login'), [
             'email' => 'instructor-created@example.com',
             'password' => 'Password1!',
+            'captcha_answer' => session('login_captcha'),
         ])->assertRedirect(route('dashboard.instructor'));
 
         $this->assertAuthenticated();

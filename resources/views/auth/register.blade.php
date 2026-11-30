@@ -9,6 +9,15 @@
         padding-bottom: 0;
     }
 
+    .name-fields .form-label {
+        white-space: nowrap;
+    }
+
+    .name-fields .optional-label {
+        font-size: .8rem;
+        font-weight: 400;
+    }
+
     .captcha-row {
         display: flex;
         align-items: center;
@@ -21,16 +30,42 @@
     }
 
     .captcha-code {
+        overflow: hidden;
+        position: relative;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        flex: 0 0 88px;
-        height: 50px;
-        border: 1px solid #dee2e6;
-        background: var(--light-gray);
-        color: #111;
-        font-size: 1.15rem;
-        font-weight: 700;
+        flex: 0 0 150px;
+        height: 56px;
+        border: 1px solid #d8d8d8;
+        background: #f4f4f4;
+        color: #252525;
+        box-shadow: inset 0 0 18px rgba(0, 0, 0, .05);
+        user-select: none;
+    }
+
+    .captcha-code::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background:
+            linear-gradient(168deg, transparent 46%, rgba(255, 255, 255, .9) 47%, rgba(255, 255, 255, .9) 50%, transparent 51%),
+            linear-gradient(8deg, transparent 47%, rgba(40, 40, 40, .18) 48%, rgba(40, 40, 40, .18) 50%, transparent 51%);
+        pointer-events: none;
+    }
+
+    .captcha-character {
+        z-index: 1;
+        display: inline-block;
+        margin: 0 -2px;
+        font-family: Georgia, 'Times New Roman', serif;
+        font-size: 2rem;
+        font-style: italic;
+        font-weight: 900;
+        line-height: 1;
+        -webkit-text-stroke: 1px #111;
+        transform: rotate(var(--rotation)) skewX(var(--skew)) translateY(var(--offset));
+        text-shadow: 2px 2px 0 #fff, -1px -1px 0 #fff, 1px 2px 0 rgba(0, 0, 0, .35);
     }
 
     .captcha-refresh {
@@ -57,7 +92,7 @@
         }
 
         .captcha-code {
-            flex-basis: 78px;
+            flex-basis: 132px;
         }
 
         .captcha-refresh {
@@ -82,14 +117,6 @@
                 <form method="POST" action="{{ route('register') }}">
                     @csrf
 
-                    <div class="full-name-field form-group mb-3 d-none">
-                        <label class="form-label" for="name">Full Name</label>
-                        <input type="text" id="name" name="name" class="form-control @error('name') is-invalid @enderror" placeholder="Enter your full name" value="{{ old('name') }}" pattern="(?=.*[A-Za-z])[A-Za-z ]+" title="Use letters and spaces only." aria-describedby="name-error">
-                        @error('name')
-                            <div id="name-error" class="invalid-feedback d-block">{{ $message }}</div>
-                        @enderror
-                    </div>
-
                     <div class="name-fields mb-3">
                         <div class="form-group">
                             <label class="form-label" for="first_name">First Name</label>
@@ -99,7 +126,7 @@
                             @enderror
                         </div>
                         <div class="form-group">
-                            <label class="form-label" for="middle_name">Middle Name</label>
+                            <label class="form-label" for="middle_name">Middle Name <span class="optional-label text-muted">(optional)</span></label>
                             <input type="text" id="middle_name" name="middle_name" class="form-control @error('middle_name') is-invalid @enderror" placeholder="Middle name" value="{{ old('middle_name') }}" pattern="(?=.*[A-Za-z])[A-Za-z ]+" title="Use letters and spaces only." aria-describedby="middle-name-error">
                             @error('middle_name')
                                 <div id="middle-name-error" class="invalid-feedback d-block">{{ $message }}</div>
@@ -122,13 +149,7 @@
                         @enderror
                     </div>
 
-                    <div class="form-group mb-3">
-                        <label class="form-label" for="role">Role</label>
-                        <select id="role" name="role" class="form-select" required>
-                            <option value="student" {{ old('role') === 'student' ? 'selected' : '' }}>Student</option>
-                            <option value="instructor" {{ old('role') === 'instructor' ? 'selected' : '' }}>Instructor</option>
-                        </select>
-                    </div>
+                    <input type="hidden" name="role" value="student">
 
                     <div class="form-group mb-3 password-wrapper">
                         <label class="form-label" for="password">Password</label>
@@ -159,15 +180,18 @@
                     </div>
 
                     <div class="form-group mb-4">
-                        <label class="form-label" for="captcha_answer">Captcha: Enter the numbers shown</label>
+                        <label class="form-label" for="captcha_answer">Security Check: Enter the distorted text</label>
                         <div class="captcha-row">
-                            <input type="text" id="captcha_answer" name="captcha_answer" class="form-control captcha-answer" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="Enter captcha" autocomplete="off" required>
-                            <span id="captchaText" class="captcha-code" aria-label="CAPTCHA code"></span>
+                            <input type="text" id="captcha_answer" name="captcha_answer" class="form-control captcha-answer" maxlength="6" pattern="[A-Za-z0-9]{6}" placeholder="Enter 6 characters" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+                            <span class="captcha-code" role="img" aria-label="Distorted CAPTCHA code">
+                                @foreach (str_split(session('registration_captcha', '')) as $character)
+                                    <span class="captcha-character" style="--rotation: {{ (($loop->index * 13) % 29) - 14 }}deg; --skew: {{ (($loop->index * 9) % 21) - 10 }}deg; --offset: {{ (($loop->index * 5) % 7) - 3 }}px;" aria-hidden="true">{{ $character }}</span>
+                                @endforeach
+                            </span>
                             <button type="button" class="captcha-refresh" onclick="window.location.reload()" aria-label="Refresh captcha" title="Refresh captcha">
                                 <i class="fas fa-sync-alt" aria-hidden="true"></i>
                             </button>
                         </div>
-                        <input type="hidden" name="captcha" id="captcha">
                         @error('captcha_answer')
                             <div class="alert alert-danger mt-2">{{ $message }}</div>
                         @enderror
@@ -240,37 +264,8 @@
         }
     }
 
-    function updateNameFields() {
-        const role = document.getElementById('role').value;
-        const fullNameField = document.querySelector('.full-name-field');
-        const nameFields = document.querySelector('.name-fields');
-        const fullNameInput = document.getElementById('name');
-        const firstNameInput = document.getElementById('first_name');
-        const lastNameInput = document.getElementById('last_name');
-        const student = role === 'student';
-
-        fullNameField.classList.toggle('d-none', student);
-        nameFields.classList.toggle('d-none', !student);
-        fullNameInput.required = !student;
-        firstNameInput.required = student;
-        lastNameInput.required = student;
-    }
-
-    function generateCaptcha() {
-        const captcha = '{{ session('registration_captcha') }}';
-        document.getElementById('captchaText').textContent = captcha;
-        document.getElementById('captcha').value = captcha;
-    }
-
-    const captchaAnswer = document.getElementById('captcha_answer');
-    ['copy', 'cut', 'paste', 'drop'].forEach(function (eventName) {
-        captchaAnswer.addEventListener(eventName, function (event) {
-            event.preventDefault();
-        });
+    document.getElementById('captcha_answer').addEventListener('input', function () {
+        this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
     });
-
-    document.getElementById('role').addEventListener('change', updateNameFields);
-    updateNameFields();
-    generateCaptcha();
 </script>
 @endpush

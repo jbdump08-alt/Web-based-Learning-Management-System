@@ -12,11 +12,11 @@ class LegacyDatabaseCleanupTest extends TestCase
 
     public function test_unused_legacy_tables_are_removed_and_active_tables_remain(): void
     {
-        foreach (['assignments', 'submissions', 'conversations', 'messages', 'notifications', 'quiz_answer_reviews'] as $table) {
+        foreach (['assignments', 'submissions', 'conversations', 'messages', 'notifications', 'quiz_answer_reviews', 'announcements'] as $table) {
             $this->assertFalse(Schema::hasTable($table), $table . ' should not exist.');
         }
 
-        foreach (['announcements', 'activity_logs', 'instructor_batches', 'quiz_attempts'] as $table) {
+        foreach (['activity_logs', 'instructor_batches', 'quiz_attempts'] as $table) {
             $this->assertTrue(Schema::hasTable($table), $table . ' should remain available.');
         }
     }

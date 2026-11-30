@@ -673,8 +673,8 @@
                 <div class="quiz-progress"><span>Unit quiz</span><span>Question <span id="currentQuestion">1</span> of {{ $questions->count() }}</span></div>
                 <div class="quiz-progress-track" aria-hidden="true"><span id="quizProgressFill"></span></div>
                 @foreach ($questions as $index => $question)
-                    <section class="quiz-step" data-step="{{ $index }}" style="{{ $index === 0 ? '' : 'display:none;' }}">
-                        <p class="quiz-question">Question {{ $index + 1 }}. {{ $question->prompt }}</p>
+                    <section class="quiz-step" data-step="{{ $index }}" data-question-id="{{ $question->getKey() }}" style="{{ $index === 0 ? '' : 'display:none;' }}">
+                        <p class="quiz-question">{{ $question->prompt }}</p>
 
                         @if ($question->type === 'identification')
                             <label class="sr-only" for="answer_{{ $index }}">Your answer</label>
@@ -754,19 +754,6 @@
     const quizReviewFilters = Array.from(document.querySelectorAll('[data-review-filter]'));
     let activeStep = 0;
 
-    const quizUrl = window.location.href;
-    function keepQuizInHistory() {
-        history.pushState({ quizInProgress: true }, '', quizUrl);
-    }
-
-    keepQuizInHistory();
-    keepQuizInHistory();
-    window.addEventListener('popstate', function () {
-        if (!quizForm.hidden) {
-            keepQuizInHistory();
-        }
-    });
-
     quizForm.addEventListener('copy', function (event) {
         event.preventDefault();
     });
@@ -788,7 +775,41 @@
         if ((event.ctrlKey || event.metaKey) && ['a', 'c', 'v', 'x'].includes(event.key.toLowerCase())) {
             event.preventDefault();
         }
+        if (event.key !== 'Enter' || event.isComposing || !event.target.matches('.quiz-step input')) {
+            return;
+        }
+
+        event.preventDefault();
+        if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || activeStep === quizSteps.length - 1) {
+            return;
+        }
+
+        const previousStep = activeStep;
+        nextQuestion.click();
+        if (activeStep !== previousStep) {
+            quizSteps[activeStep].querySelector('input').focus();
+        }
     });
+
+    quizForm.querySelectorAll('.quiz-step input[type="text"]').forEach(function (input) {
+        input.addEventListener('input', function () {
+            input.setCustomValidity('');
+        });
+    });
+
+    function validateStep(step) {
+        const stepInput = step.querySelector('input');
+        const selected = step.querySelector('input[type="radio"]:checked');
+        const textAnswer = step.querySelector('input[type="text"]');
+        if (textAnswer) {
+            textAnswer.setCustomValidity(textAnswer.value.trim() ? '' : 'Please enter an answer.');
+        }
+        if (!selected && !(textAnswer && textAnswer.value.trim())) {
+            stepInput.reportValidity();
+            return false;
+        }
+        return true;
+    }
 
     function showStep(step) {
         if (!quizSteps[step]) {
@@ -814,11 +835,7 @@
     });
 
     nextQuestion.addEventListener('click', function () {
-        const stepInput = quizSteps[activeStep].querySelector('input');
-        const selected = quizSteps[activeStep].querySelector('input[type="radio"]:checked');
-        const textAnswer = quizSteps[activeStep].querySelector('input[type="text"]');
-        if (!selected && !(textAnswer && textAnswer.value.trim())) {
-            stepInput.reportValidity();
+        if (!validateStep(quizSteps[activeStep])) {
             return;
         }
         activeStep += 1;
@@ -837,13 +854,21 @@
         if (unansweredIndex !== -1) {
             activeStep = unansweredIndex;
             showStep(activeStep);
-            quizSteps[activeStep].querySelector('input').reportValidity();
+            validateStep(quizSteps[activeStep]);
             return;
         }
 
-        quizSteps.forEach(function (step, index) {
+        quizSteps.forEach(function (step) {
             const answer = step.querySelector('input[type="radio"]:checked') || step.querySelector('input[type="text"]');
-            answers[index] = answer ? answer.value : null;
+            const value = answer ? answer.value : null;
+            if (step.dataset.questionId) {
+                answers[Object.keys(answers).length] = {
+                    question_id: Number(step.dataset.questionId),
+                    answer: value,
+                };
+            } else {
+                answers[Object.keys(answers).length] = value;
+            }
         });
 
         submitQuiz.disabled = true;
@@ -938,7 +963,10 @@
         correctCountText.textContent = data.score + ' of ' + data.total;
         document.getElementById('quizPassingMark').textContent = passingScore + '%';
         document.getElementById('quizAttemptNumber').textContent = String(data.attempt_number);
-        retakeQuiz.hidden = data.can_retake === false;
+        retakeQuiz.remove();
+        if (data.can_retake !== false) {
+            document.querySelector('.quiz-result-actions').prepend(retakeQuiz);
+        }
         scoreRing.style.setProperty('--quiz-score-angle', (data.percentage * 3.6) + 'deg');
         scoreRing.setAttribute('aria-label', data.percentage + '%; ' + data.score + ' of ' + data.total + ' correct');
 

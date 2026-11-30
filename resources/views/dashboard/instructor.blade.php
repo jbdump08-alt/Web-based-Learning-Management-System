@@ -3423,6 +3423,16 @@
         }
     }
 
+    @media (min-width: 769px) and (max-width: 1024px) {
+        .instructor-mobile-nav {
+            display: none;
+        }
+
+        .dashboard-container {
+            padding-bottom: 18px;
+        }
+    }
+
     @media (max-width: 360px) {
         .dashboard-container {
             padding-right: 10px;
@@ -3500,8 +3510,7 @@
     html[data-theme="dark"] .instructor-dashboard-shell .instructor-panel,
     html[data-theme="dark"] .instructor-dashboard-shell .qualification-summary-card,
     html[data-theme="dark"] .instructor-dashboard-shell .instructor-course-detail-header,
-    html[data-theme="dark"] .instructor-dashboard-shell .quiz-builder-card,
-    html[data-theme="dark"] .instructor-dashboard-shell .announcement-card {
+    html[data-theme="dark"] .instructor-dashboard-shell .quiz-builder-card {
         border-color: #2a303a;
         background: #15181e;
         box-shadow: 0 6px 24px rgba(0, 0, 0, .18);
@@ -4277,9 +4286,7 @@
                             @endphp
                             <div class="course-editor-custom-section {{ $isBartendingSection ? 'bartending-course-section' : '' }} {{ $isBaristaSection ? 'barista-course-section' : '' }}{{ $isFoodBeverageSection ? ' food-beverage-course-section' : '' }}" data-course-editor-section-id="{{ $introBar->id }}" data-course-editor-section-title="{{ $introBar->title }}" hidden>
                                 <nav class="instructor-course-qualification-tabs" aria-label="Qualifications">
-                                    @foreach ($qualificationSummaries->unique(fn ($summary) => \Illuminate\Support\Str::upper(preg_replace('/\s+/', '', $summary['section']->title))) as $qualificationSummaryTab)
-                                        <button type="button" class="{{ $qualificationSummaryTab['section']->id === $introBar->id ? 'is-active' : '' }}" data-instructor-open-qualification="{{ $qualificationSummaryTab['section']->id }}" aria-current="{{ $qualificationSummaryTab['section']->id === $introBar->id ? 'page' : 'false' }}">{{ $qualificationSummaryTab['section']->title }}</button>
-                                    @endforeach
+                                    <button type="button" data-instructor-back-module-list><i class="fas fa-arrow-left" aria-hidden="true"></i> My courses</button>
                                 </nav>
                                 <div class="module-card-grid module-overview-add-grid">
                                     @if ($isQualificationSection)
@@ -4745,6 +4752,15 @@
                 @if (session('success'))
                     <div class="alert alert-success" role="status">{{ session('success') }}</div>
                 @endif
+                @if ($errors->any())
+                    <div class="alert alert-danger" role="alert">
+                        <ul class="mb-0">
+                            @foreach ($errors->all() as $error)
+                                <li>{{ $error }}</li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
                 <form method="POST" action="{{ route('dashboard.instructor.tutorial-videos.store') }}">
                     @csrf
                     <div class="form-group">
@@ -4761,7 +4777,7 @@
                     </div>
                     <div class="form-group">
                         <label for="videoTitle" class="form-label">Video lesson title</label>
-                        <input type="text" class="form-control" id="videoTitle" name="title" placeholder="e.g., Safe Milk Steaming" value="{{ old('title') }}" maxlength="255" required>
+                        <input type="text" class="form-control" id="videoTitle" name="title" placeholder="e.g., Safe Milk Steaming" value="{{ old('video_edit_key') ? '' : old('title') }}" maxlength="255" required>
                     </div>
                     <div class="form-group">
                         <label for="youtubeUrl" class="form-label">YouTube video link</label>
@@ -4775,14 +4791,53 @@
                     </button>
                 </form>
                 <hr>
-                <h5 class="mb-3">Previously uploaded standalone tutorials</h5>
-                <p class="small text-muted">New video lessons are attached to a module and appear in Course Editor.</p>
-                @forelse ($tutorialVideos ?? [] as $tutorialVideo)
-                    <div class="d-flex justify-content-between align-items-center gap-3 border-bottom py-3">
-                        <div>
-                            <strong>{{ $tutorialVideo->title }}</strong>
-                            <div class="text-muted small">{{ $tutorialVideo->duration_minutes }} minutes</div>
+                <h5 class="mb-3">Manage video lessons</h5>
+                @php
+                    $moduleVideoCount = ($learningModules ?? collect())->sum(fn ($module) => $module->topics->where('type', 'video')->count());
+                @endphp
+                @foreach ($learningModules ?? [] as $learningModule)
+                    @foreach ($learningModule->topics->where('type', 'video') as $videoLesson)
+                        <div class="border-bottom py-3" data-manage-video-lesson="{{ $videoLesson->id }}">
+                            <div class="text-muted small mb-2">Module: {{ $learningModule->name }}</div>
+                            <div class="d-flex flex-wrap align-items-end gap-2">
+                                <form method="POST" action="{{ route('dashboard.instructor.module-topics.update', $videoLesson) }}" class="flex-grow-1">
+                                    @csrf
+                                    @method('PATCH')
+                                    <input type="hidden" name="return_to" value="videos">
+                                    <input type="hidden" name="video_edit_key" value="topic-{{ $videoLesson->id }}">
+                                    <label class="form-label" for="video-lesson-title-{{ $videoLesson->id }}">Video title</label>
+                                    <div class="d-flex gap-2">
+                                        <input type="text" class="form-control" id="video-lesson-title-{{ $videoLesson->id }}" name="title" value="{{ old('video_edit_key') === 'topic-'.$videoLesson->id ? old('title') : $videoLesson->title }}" maxlength="255" required>
+                                        <button type="submit" class="btn btn-outline-primary">Save title</button>
+                                    </div>
+                                </form>
+                                <form method="POST" action="{{ route('dashboard.instructor.module-topics.destroy', $videoLesson) }}" onsubmit="return confirm('Delete this video lesson? Its student progress and quiz prerequisites will also be removed.')">
+                                    @csrf
+                                    @method('DELETE')
+                                    <input type="hidden" name="return_to" value="videos">
+                                    <button type="submit" class="btn btn-outline-danger"><i class="fas fa-trash" aria-hidden="true"></i> Delete</button>
+                                </form>
+                            </div>
                         </div>
+                    @endforeach
+                @endforeach
+                @if ($moduleVideoCount === 0)
+                    <p class="text-muted">You have not added any video lessons yet.</p>
+                @endif
+                <h5 class="mt-4 mb-3">Previously uploaded standalone tutorials</h5>
+                @forelse (($tutorialVideos ?? collect())->where('user_id', $user->id) as $tutorialVideo)
+                    <div class="d-flex flex-wrap align-items-end gap-2 border-bottom py-3">
+                        <form method="POST" action="{{ route('dashboard.instructor.tutorial-videos.update', $tutorialVideo) }}" class="flex-grow-1">
+                            @csrf
+                            @method('PATCH')
+                            <input type="hidden" name="video_edit_key" value="tutorial-{{ $tutorialVideo->id }}">
+                            <label class="form-label" for="tutorial-title-{{ $tutorialVideo->id }}">Video title</label>
+                            <div class="d-flex gap-2">
+                                <input type="text" class="form-control" id="tutorial-title-{{ $tutorialVideo->id }}" name="title" value="{{ old('video_edit_key') === 'tutorial-'.$tutorialVideo->id ? old('title') : $tutorialVideo->title }}" maxlength="255" required>
+                                <button type="submit" class="btn btn-outline-primary">Save title</button>
+                            </div>
+                            <div class="text-muted small">{{ $tutorialVideo->duration_minutes }} minutes</div>
+                        </form>
                         <form method="POST" action="{{ route('dashboard.instructor.tutorial-videos.destroy', $tutorialVideo) }}" onsubmit="return confirm('Permanently delete this tutorial video?')">
                             @csrf
                             @method('DELETE')

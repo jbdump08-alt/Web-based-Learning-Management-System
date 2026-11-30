@@ -179,7 +179,7 @@ class InstructorWorkspaceTest extends TestCase
         );
     }
 
-    public function test_instructor_can_post_course_announcements(): void
+    public function test_instructor_course_page_does_not_include_announcements(): void
     {
         $instructor = User::factory()->create(['role' => 'instructor']);
         $course = $this->createCourse($instructor);
@@ -187,7 +187,7 @@ class InstructorWorkspaceTest extends TestCase
         $this->actingAs($instructor)
             ->get(route('instructor.courses.show', $course))
             ->assertOk()
-            ->assertSee('Announcements')
+            ->assertDontSee('Announcements')
             ->assertSee(asset('css/instructor-dashboard.css'))
             ->assertDontSee('Assignments')
             ->assertDontSee('Create assignment');
@@ -199,18 +199,6 @@ class InstructorWorkspaceTest extends TestCase
             ->assertDontSee('Edit Mode: Off')
             ->assertDontSee('Save Changes');
 
-        $this->actingAs($instructor)
-            ->post(route('instructor.announcements.store', $course), [
-                'title' => 'Materials update',
-                'body' => 'New materials are available.',
-            ])
-            ->assertRedirect(route('instructor.courses.show', $course));
-
-        $this->assertDatabaseHas('announcements', [
-            'learning_module_id' => $course->id,
-            'user_id' => $instructor->id,
-            'title' => 'Materials update',
-        ]);
     }
 
     public function test_instructor_student_list_is_course_scoped_and_shows_quiz_grades(): void

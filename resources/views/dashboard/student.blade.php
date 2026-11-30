@@ -6,7 +6,11 @@
 <div class="student-dashboard-shell" data-dashboard-shell data-sidebar-toggle-external>
     @include('dashboard.partials.navigation', ['navItems' => $navItems, 'sidebarId' => 'student-sidebar', 'navLabel' => 'Student navigation'])
 
-    <main class="dashboard-container">
+    <main class="dashboard-container" data-quiz-refresh-dashboard data-quiz-refresh-url="{{ route('dashboard.student') }}">
+        <div class="alert alert-warning" role="alert" data-quiz-refresh-error hidden>
+            Quiz availability could not be updated. Your lesson progress was saved.
+            <button type="button" class="btn btn-sm btn-outline-dark" data-retry-quiz-refresh>Retry</button>
+        </div>
         <div class="dashboard-header" id="studentDashboardHeader">
             <div class="dashboard-header-content">
                 <div class="dashboard-kicker">Bartending NCII Learning Hub</div>
@@ -366,9 +370,6 @@
                         <section class="student-custom-course-section" data-student-course-editor-section="{{ $courseEditorSection->id }}" hidden>
                             <nav class="student-course-editor-qualification-tabs" aria-label="Qualifications">
                                 <button type="button" data-back-to-qualifications><i class="fas fa-arrow-left" aria-hidden="true"></i> My courses</button>
-                                @foreach ($courseEditorSections as $qualificationTab)
-                                    <button type="button" class="{{ $qualificationTab->id === $courseEditorSection->id ? 'is-active' : '' }}" data-open-qualification="{{ $qualificationTab->id }}" aria-current="{{ $qualificationTab->id === $courseEditorSection->id ? 'page' : 'false' }}">{{ $qualificationTab->title }}</button>
-                                @endforeach
                             </nav>
                             <div class="module-card-grid {{ ($isBartendingCourseEditor || $isBaristaCourseEditor || $isFoodBeverageCourseEditor) ? 'module-overview-add-grid' : '' }}">
                                 @foreach (($isBartendingCourseEditor || $isBaristaCourseEditor || $isFoodBeverageCourseEditor) ? $customOverviewCards : $customCompetencySections as $section)
@@ -432,7 +433,7 @@
                                                         ? 'Open all topics first'
                                                         : (in_array($quiz->id, $lessonsLockedQuizIds, true) ? 'Finish required lessons first' : 'Unavailable'));
                                             @endphp
-                                            <div class="student-course-editor-item-row is-quiz" data-course-editor-quiz="{{ $quiz->id }}" data-course-editor-module="{{ $learningModule->id }}">
+                                            <div class="student-course-editor-item-row is-quiz" data-course-editor-quiz="{{ $quiz->id }}" data-course-editor-module="{{ $learningModule->id }}" data-live-quiz-module="{{ $learningModule->id }}" data-live-quiz-key="custom-{{ $learningModule->id }}-{{ $quiz->id }}">
                                                 <span class="student-course-editor-item-icon" aria-hidden="true"><i class="fas fa-clipboard-question"></i></span>
                                                 <span class="student-course-editor-item-title">Quiz · {{ $quiz->title }} · {{ $quiz->questions->count() }} {{ Illuminate\Support\Str::plural('question', $quiz->questions->count()) }}{{ $scoreAttempt ? ' · ' . ($quiz->attempt_limit === 0 ? 'Highest' : 'Latest') . ' score ' . $scoreAttempt->percentage . '%' : '' }}</span>
                                                 @if ($quizHasPassed)
@@ -532,7 +533,7 @@
                                             $quizAttemptsExhausted = $attemptLimit > 0 && $attemptCount >= $attemptLimit;
                                             $quizIsLocked = ! $allTopicsViewed || in_array($quiz->id, $lockedQuizIds, true);
                                         @endphp
-                                        <div class="student-course-editor-item-row is-quiz">
+                                        <div class="student-course-editor-item-row is-quiz" data-live-quiz-module="{{ $learningModule->id }}" data-live-quiz-key="catalog-{{ $learningModule->id }}-{{ $quiz->id }}">
                                             <span class="student-course-editor-item-icon" aria-hidden="true"><i class="fas fa-clipboard-question"></i></span>
                                             <span class="student-course-editor-item-title">Quiz · {{ $quiz->title }} · {{ $quiz->questions->count() }} {{ Illuminate\Support\Str::plural('question', $quiz->questions->count()) }}{{ $scoreAttempt ? ' · ' . ($quiz->attempt_limit === 0 ? 'Highest' : 'Latest') . ' score ' . $scoreAttempt->percentage . '%' : '' }}</span>
                                             @if ($quizHasPassed)
@@ -624,25 +625,25 @@
                                         $quizIsLocked = ! $allTopicsViewed || in_array($quiz->id, $lockedQuizIds, true);
                                     @endphp
                                     @if ($quizHasPassed)
-                                        <div class="unit-topic-row is-locked is-quiz" aria-disabled="true">
+                                        <div class="unit-topic-row is-locked is-quiz" aria-disabled="true" data-live-quiz-module="{{ $learningModule->id }}" data-live-quiz-key="lesson-{{ $learningModule->id }}-{{ $quiz->id }}">
                                             <span class="unit-topic-mark" aria-hidden="true"><i class="fas fa-check"></i></span>
                                             <span class="course-topic-title">{{ $quiz->title }} · {{ $quiz->questions->count() }} questions{{ $scoreAttempt ? ' · ' . ($quiz->attempt_limit === 0 ? 'Highest' : 'Last') . ' score ' . $scoreAttempt->percentage . '%' : '' }}</span>
                                             <span class="course-topic-state is-opened">Done · Passed</span>
                                         </div>
                                     @elseif ($quizAttemptsExhausted)
-                                        <div class="unit-topic-row is-locked is-quiz" aria-disabled="true">
+                                        <div class="unit-topic-row is-locked is-quiz" aria-disabled="true" data-live-quiz-module="{{ $learningModule->id }}" data-live-quiz-key="lesson-{{ $learningModule->id }}-{{ $quiz->id }}">
                                             <span class="unit-topic-mark" aria-hidden="true"><i class="fas fa-circle-exclamation"></i></span>
                                             <span class="course-topic-title">{{ $quiz->title }} · {{ $quiz->questions->count() }} questions{{ $scoreAttempt ? ' · ' . ($quiz->attempt_limit === 0 ? 'Highest' : 'Last') . ' score ' . $scoreAttempt->percentage . '%' : '' }}</span>
                                             <span class="course-topic-state">Not passed</span>
                                         </div>
                                     @elseif ($quizIsLocked)
-                                        <div class="unit-topic-row is-locked" aria-disabled="true">
+                                        <div class="unit-topic-row is-locked" aria-disabled="true" data-live-quiz-module="{{ $learningModule->id }}" data-live-quiz-key="lesson-{{ $learningModule->id }}-{{ $quiz->id }}">
                                             <span class="unit-topic-mark" aria-hidden="true"><i class="fas fa-lock"></i></span>
                                             <span class="course-topic-title">{{ $quiz->title }}</span>
                                             <span class="course-topic-state">{{ ! $allTopicsViewed || in_array($quiz->id, $topicsLockedQuizIds, true) ? 'Open all topics first' : (in_array($quiz->id, $lessonsLockedQuizIds, true) ? 'Finish lessons first' : 'Unavailable') }}</span>
                                         </div>
                                     @else
-                                        <a href="{{ route('dashboard.student.quizzes.take', $quiz) }}" class="unit-topic-row is-quiz">
+                                        <a href="{{ route('dashboard.student.quizzes.take', $quiz) }}" class="unit-topic-row is-quiz" data-live-quiz-module="{{ $learningModule->id }}" data-live-quiz-key="lesson-{{ $learningModule->id }}-{{ $quiz->id }}">
                                             <span class="unit-topic-mark" aria-hidden="true"><i class="fas fa-clipboard-question"></i></span>
                                             <span class="course-topic-title">{{ $quiz->title }} · {{ $quiz->questions->count() }} questions{{ $latestAttempt ? ' · Last score ' . $latestAttempt->percentage . '%' : '' }}</span>
                                             <span class="course-topic-state is-first">{{ $latestAttempt ? 'Retake' : 'Start' }}</span>
@@ -651,7 +652,7 @@
                                 @endforeach
                             </div>
                             @if ($moduleQuizzes->isNotEmpty() && ! $allTopicsViewed)
-                                <p class="unit-quiz-hint">Open every topic in this course before starting the quiz.</p>
+                                <p class="unit-quiz-hint" data-live-quiz-module="{{ $learningModule->id }}" data-live-quiz-key="hint-{{ $learningModule->id }}">Open every topic in this course before starting the quiz.</p>
                             @endif
                         </section>
 
@@ -679,7 +680,7 @@
                                     $quizAttemptsExhausted = $attemptLimit > 0 && $attemptCount >= $attemptLimit;
                                     $incompletePrerequisites = $incompletePrerequisitesByQuiz[$quiz->id] ?? collect();
                                 @endphp
-                                <div class="deadline-item">
+                                <div class="deadline-item" data-live-quiz-module="{{ $learningModule->id }}" data-live-quiz-key="tab-{{ $learningModule->id }}-{{ $quiz->id }}">
                                     <span class="learning-path-icon"><i class="fas fa-clipboard-question" aria-hidden="true"></i></span>
                                     <span class="deadline-details">
                                         <strong>{{ $quiz->title }}</strong>
@@ -975,7 +976,7 @@
                         $quizAttemptsExhausted = $attemptLimit > 0 && $attemptCount >= $attemptLimit;
                         $incompletePrerequisites = $incompletePrerequisitesByQuiz[$quiz->id] ?? collect();
                     @endphp
-                    <div class="quiz-card">
+                    <div class="quiz-card" data-live-quiz-module="{{ $quiz->learning_module_id }}" data-live-quiz-key="card-{{ $quiz->id }}">
                         <div class="quiz-icon"><i class="fas fa-clipboard-question"></i></div>
                         <h4>{{ $quiz->title }}</h4>
                         <div class="quiz-meta">
@@ -1143,6 +1144,63 @@
 
         const courseCatalog = document.querySelector('[data-course-catalog]');
         const courseDetails = Array.from(document.querySelectorAll('[data-course-detail]'));
+        const quizDashboard = document.querySelector('[data-quiz-refresh-dashboard]');
+        const quizRefreshError = document.querySelector('[data-quiz-refresh-error]');
+        const failedQuizRefreshes = new Set();
+        let quizRefreshQueue = Promise.resolve();
+
+        function refreshQuizViews(moduleId) {
+            moduleId = String(moduleId);
+            if (!Array.from(document.querySelectorAll('[data-live-quiz-module]')).some(function (element) {
+                return element.dataset.liveQuizModule === moduleId;
+            })) {
+                return;
+            }
+
+            quizRefreshQueue = quizRefreshQueue.then(function () {
+                return fetch(quizDashboard.dataset.quizRefreshUrl, {
+                    credentials: 'same-origin',
+                    cache: 'no-store',
+                    headers: { 'Accept': 'text/html' }
+                }).then(function (response) {
+                    if (!response.ok || response.redirected) {
+                        throw new Error('Could not load current quiz availability.');
+                    }
+                    return response.text();
+                }).then(function (html) {
+                    const updatedDashboard = new DOMParser().parseFromString(html, 'text/html');
+                    if (!updatedDashboard.querySelector('[data-quiz-refresh-dashboard]')) {
+                        throw new Error('The student dashboard was not returned.');
+                    }
+
+                    const updatedViews = new Map(Array.from(updatedDashboard.querySelectorAll('[data-live-quiz-module]'))
+                        .filter(function (element) { return element.dataset.liveQuizModule === moduleId; })
+                        .map(function (element) { return [element.dataset.liveQuizKey, element]; }));
+                    document.querySelectorAll('[data-live-quiz-module]').forEach(function (element) {
+                        if (element.dataset.liveQuizModule !== moduleId) {
+                            return;
+                        }
+                        const updated = updatedViews.get(element.dataset.liveQuizKey);
+                        if (updated) {
+                            element.replaceWith(updated);
+                        } else {
+                            element.remove();
+                        }
+                    });
+                    failedQuizRefreshes.delete(moduleId);
+                    quizRefreshError.hidden = failedQuizRefreshes.size === 0;
+                });
+            }).catch(function (error) {
+                console.error('Could not update quiz availability.', error);
+                failedQuizRefreshes.add(moduleId);
+                quizRefreshError.hidden = false;
+            });
+        }
+
+        document.querySelector('[data-retry-quiz-refresh]').addEventListener('click', function () {
+            Array.from(failedQuizRefreshes).forEach(refreshQuizViews);
+        });
+
         const pdfjsPromise = document.querySelector('[data-pdf-viewer]')
             ? import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs').then(function (pdfjs) {
                 pdfjs.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
@@ -1215,6 +1273,7 @@
                 const errorMessage = lesson.querySelector('[data-completion-error]');
                 errorMessage.hidden = true;
                 errorMessage.textContent = '';
+                refreshQuizViews(lesson.closest('[data-course-detail]').dataset.courseDetail);
                 return true;
             });
 
@@ -1826,6 +1885,7 @@
                             }
                         });
                     });
+                    refreshQuizViews(progress.learning_module_id);
                 });
 
                 topicOpenRequests.set(topicId, request);
@@ -1864,6 +1924,7 @@
                         }
                     });
                 }).then(function () {
+                    refreshQuizViews(course.dataset.courseDetail);
                     const completedMessage = lesson.querySelector('[data-completed-message]');
                     if (completedMessage) {
                         completedMessage.hidden = false;

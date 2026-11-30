@@ -15,6 +15,12 @@ Keep the production `.env`, database, and uploaded files outside Git.
 3. Back up the database before updates, then run `php artisan migrate --force`.
    Ensure `storage` and `bootstrap/cache` are writable, and run
    `php artisan storage:link` to serve public uploads.
+   After moving a checkout, verify that `public/storage` points to this project's
+   `storage/app/public`. On Windows, inspect it with
+   `Get-Item -Force public\storage | Format-List LinkType,Target`. If it is a
+   broken junction, remove only that junction with
+   `[System.IO.Directory]::Delete((Join-Path (Get-Location) 'public\storage'))`
+   and run `php artisan storage:link` again. Do not delete the uploads directory.
 4. Create the first administrator interactively with
    `php artisan lms:create-admin`. The password prompts are hidden. Administrators
    can create other administrators from the user management page. Students and
