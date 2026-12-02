@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\TutorialVideo;
 use App\Models\LearningModule;
+use App\Models\Quiz;
 use App\Models\StudentTopicProgress;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -12,6 +13,86 @@ use Tests\TestCase;
 class TutorialVideoTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_instructor_dashboard_metrics_only_count_relevant_owned_content(): void
+    {
+        $instructor = User::factory()->create(['role' => 'instructor']);
+        $otherInstructor = User::factory()->create(['role' => 'instructor']);
+        User::factory()->create(['role' => 'student', 'is_approved' => true, 'is_active' => true]);
+        User::factory()->create(['role' => 'student', 'is_approved' => true, 'is_active' => false]);
+        User::factory()->create(['role' => 'student', 'is_approved' => false, 'is_active' => true]);
+
+        $module = LearningModule::create([
+            'user_id' => $instructor->id,
+            'name' => 'Owned Module',
+            'type' => 'beginner',
+            'description' => 'Owned course.',
+            'content_type' => 'text',
+        ]);
+        $module->topics()->create([
+            'title' => 'Owned Video Lesson',
+            'type' => 'video',
+            'content' => 'https://youtu.be/abc123def45',
+        ]);
+        LearningModule::create([
+            'user_id' => $instructor->id,
+            'name' => 'Uploaded Video Module',
+            'type' => 'beginner',
+            'description' => 'Uploaded video.',
+            'content_type' => 'video',
+            'file_path' => 'modules/uploaded-video.mp4',
+        ]);
+        $otherModule = LearningModule::create([
+            'user_id' => $otherInstructor->id,
+            'name' => 'Other Module',
+            'type' => 'beginner',
+            'description' => 'Other course.',
+            'content_type' => 'text',
+        ]);
+        $otherModule->topics()->create([
+            'title' => 'Other Video Lesson',
+            'type' => 'video',
+            'content' => 'https://youtu.be/abc123def45',
+        ]);
+
+        TutorialVideo::create([
+            'user_id' => $instructor->id,
+            'title' => 'Owned Tutorial',
+            'duration_minutes' => 10,
+            'description' => 'Owned tutorial.',
+            'youtube_url' => 'https://youtu.be/abc123def45',
+        ]);
+        TutorialVideo::create([
+            'user_id' => $otherInstructor->id,
+            'title' => 'Other Tutorial',
+            'duration_minutes' => 10,
+            'description' => 'Other tutorial.',
+            'youtube_url' => 'https://youtu.be/abc123def45',
+        ]);
+
+        foreach ([$instructor, $otherInstructor] as $owner) {
+            Quiz::create([
+                'user_id' => $owner->id,
+                'title' => 'Owned Quiz',
+                'module' => 'module',
+                'duration_minutes' => 15,
+                'passing_score' => 70,
+                'question_type' => 'mcq',
+                'question_text' => 'Question',
+            ]);
+        }
+
+        $this->actingAs($instructor);
+
+        foreach ([route('dashboard'), route('dashboard.instructor')] as $dashboardUrl) {
+            $response = $this->get($dashboardUrl)->assertOk();
+
+            $this->assertSame(1, $response->viewData('studentCount'));
+            $this->assertCount(2, $response->viewData('learningModules'));
+            $this->assertSame(3, $response->viewData('videoCount'));
+            $this->assertCount(1, $response->viewData('quizzes'));
+        }
+    }
 
     public function test_instructor_can_add_a_youtube_video_lesson_to_an_owned_module(): void
     {

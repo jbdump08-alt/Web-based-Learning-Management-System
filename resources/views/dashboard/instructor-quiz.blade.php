@@ -125,7 +125,9 @@
                     <span class="badge bg-info text-dark">Requires module lessons first</span>
                 @endif
                 @if ($quiz->deadline_at)
-                    <span class="small text-muted">Submit by {{ $quiz->deadline_at->format('M d, Y g:i A') }}</span>
+                    <span class="badge {{ $quiz->deadline_at->isPast() ? 'bg-danger' : 'bg-warning text-dark' }}">
+                        {{ $quiz->deadline_at->isPast() ? 'Deadline passed' : 'Submit by ' . $quiz->deadline_at->format('M d, Y g:i A') }}
+                    </span>
                 @endif
             </div>
             <form method="POST" action="{{ route('dashboard.instructor.quizzes.publish', $quiz) }}">
@@ -136,6 +138,49 @@
                     {{ $quiz->is_published ? 'Unpublish' : 'Publish quiz' }}
                 </button>
             </form>
+        </div>
+    </section>
+
+    <section class="card mb-4">
+        <div class="card-header"><h2 class="h5 mb-0">Quiz deadline</h2></div>
+        <div class="card-body">
+            <p class="text-muted mb-3">
+                @if ($quiz->deadline_at?->isPast())
+                    This quiz is closed to students because its deadline has passed. Extend the deadline to reopen it or remove the deadline to keep it open.
+                @else
+                    Set or change when students must finish this quiz. Removing the deadline keeps the quiz open.
+                @endif
+            </p>
+            <form method="POST" action="{{ route('dashboard.instructor.quizzes.deadline', $quiz) }}" class="row g-3 align-items-end">
+                @csrf
+                @method('PATCH')
+                <div class="col-12 col-md-6">
+                    <label for="quizDeadline" class="form-label">Submission deadline</label>
+                    <input
+                        type="datetime-local"
+                        class="form-control"
+                        id="quizDeadline"
+                        name="deadline_at"
+                        value="{{ old('deadline_at', $quiz->deadline_at?->format('Y-m-d\TH:i')) }}"
+                        min="{{ now()->format('Y-m-d\TH:i') }}"
+                    >
+                </div>
+                <div class="col-12 col-md-auto">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-calendar-check"></i> Update deadline
+                    </button>
+                </div>
+            </form>
+            @if ($quiz->deadline_at)
+                <form method="POST" action="{{ route('dashboard.instructor.quizzes.deadline', $quiz) }}" class="mt-3">
+                    @csrf
+                    @method('PATCH')
+                    <input type="hidden" name="deadline_at" value="">
+                    <button type="submit" class="btn btn-outline-danger">
+                        <i class="fas fa-calendar-xmark"></i> Remove deadline
+                    </button>
+                </form>
+            @endif
         </div>
     </section>
 
@@ -160,13 +205,15 @@
                             <div class="small">Linked lesson: {{ $question->linkedLesson->title }}</div>
                         @endif
                     </div>
-                    <form method="POST" action="{{ route('dashboard.instructor.quizzes.questions.destroy', [$quiz, $question]) }}" onsubmit="return confirm('Remove this question from the quiz?');">
-                        @csrf
-                        @method('DELETE')
-                        <button type="submit" class="btn btn-outline-danger">
-                            <i class="fas fa-trash"></i> Remove
-                        </button>
-                    </form>
+                    @if ($canEditQuestions)
+                        <form method="POST" action="{{ route('dashboard.instructor.quizzes.questions.destroy', [$quiz, $question]) }}" onsubmit="return confirm('Remove this question from the quiz?');">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit" class="btn btn-outline-danger">
+                                <i class="fas fa-trash"></i> Remove
+                            </button>
+                        </form>
+                    @endif
                 </div>
             @empty
                 <p class="text-muted mb-0">No questions yet. Add at least one question before publishing.</p>
@@ -174,10 +221,11 @@
         </div>
     </section>
 
-    <section class="card">
-        <div class="card-header"><h2 class="h5 mb-0">Add a question</h2></div>
-        <div class="card-body">
-            <form method="POST" action="{{ route('dashboard.instructor.quizzes.questions.store', $quiz) }}" id="addQuizQuestionForm">
+    @if ($canEditQuestions)
+        <section class="card">
+            <div class="card-header"><h2 class="h5 mb-0">Add a question</h2></div>
+            <div class="card-body">
+                <form method="POST" action="{{ route('dashboard.instructor.quizzes.questions.store', $quiz) }}" id="addQuizQuestionForm">
                 @csrf
                 <div class="mb-3">
                     <label class="form-label" for="manageQuestionType">Question type</label>
@@ -223,13 +271,23 @@
                     </select>
                 </div>
                 <button type="submit" class="btn btn-primary"><i class="fas fa-plus"></i> Add question</button>
-            </form>
+                </form>
+            </div>
+        </section>
+    @elseif ($quizHasAttempts)
+        <div class="alert alert-info" role="status">
+            Questions cannot be changed because students have already taken this quiz. Create a new quiz to add updated questions while preserving existing results.
         </div>
-    </section>
+    @else
+        <div class="alert alert-info" role="status">
+            Questions cannot be changed after a quiz is published. Create a new quiz to use updated questions.
+        </div>
+    @endif
 </main>
 @endsection
 
 @push('scripts')
+@if ($canEditQuestions)
 <script>
     const manageType = document.getElementById('manageQuestionType');
     const manageOptionsGroup = document.getElementById('manageOptionsGroup');
@@ -314,4 +372,5 @@
         }
     });
 </script>
+@endif
 @endpush

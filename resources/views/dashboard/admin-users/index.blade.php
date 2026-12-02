@@ -1,21 +1,15 @@
-@extends('layouts.app')
+@extends('layouts.admin')
 
 @section('title', 'User Management')
 
-@section('content')
-<div class="dashboard-layout" data-dashboard-shell data-sidebar-toggle-external>
+@section('admin-dashboard-content')
+<div class="student-dashboard-shell admin-dashboard-shell" data-dashboard-shell data-sidebar-toggle-external>
     @include('dashboard.sidebar')
 
-    <div class="dashboard-main">
+    <div class="dashboard-container">
         <div class="dashboard-header">
-            <div>
-                <h1 class="dashboard-title">User Management</h1>
-                <p class="user-greeting">Manage all student, instructor, and admin accounts from one place.</p>
-            </div>
-            <div class="d-flex gap-2">
-                <a href="{{ route('admin.users.create') }}" class="btn btn-primary">Add User</a>
-                <button type="submit" form="bulk-delete-users" class="btn btn-danger">Delete Selected</button>
-            </div>
+            <h1 class="dashboard-title"><i class="fas fa-user-cog"></i> User Management</h1>
+            <p class="user-greeting">Manage all student, instructor, and admin accounts from one place.</p>
         </div>
 
         @if(session('success'))
@@ -25,13 +19,22 @@
             <div class="alert alert-danger">{{ session('error') }}</div>
         @endif
 
-        <form method="GET" action="{{ route('admin.users.index') }}" class="mb-3">
-            <div class="row g-2">
-                <div class="col-md-6">
+        <div class="module-card">
+            <div class="module-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <h2 class="module-title user-management-title">Manage LMS Users</h2>
+                <div class="d-flex gap-2">
+                    <a href="{{ route('admin.users.create') }}" class="btn btn-primary"><i class="fas fa-user-plus"></i> Add User</a>
+                    <button type="submit" form="bulk-delete-users" class="btn btn-danger">Delete Selected</button>
+                </div>
+            </div>
+            <div class="module-body">
+        <form method="GET" action="{{ route('admin.users.index') }}" class="mb-4">
+            <div class="row g-2 align-items-center">
+                <div class="col-lg-5">
                     <label class="visually-hidden" for="user-search">Search users</label>
                     <input type="search" id="user-search" name="search" value="{{ $filters['search'] ?? '' }}" class="form-control" placeholder="Search by name or email">
                 </div>
-                <div class="col-md-2">
+                <div class="col-sm-6 col-lg-2">
                     <label class="visually-hidden" for="user-role">Filter by role</label>
                     <select id="user-role" name="role" class="form-select">
                         <option value="">All roles</option>
@@ -40,19 +43,19 @@
                         @endforeach
                     </select>
                 </div>
-                <div class="col-md-2">
+                <div class="col-sm-6 col-lg-2">
                     <label class="visually-hidden" for="user-status">Filter by status</label>
                     <select id="user-status" name="status" class="form-select">
-                        <option value="">All statuses</option>
+                        <option value="">Status</option>
                         <option value="active" {{ ($filters['status'] ?? '') === 'active' ? 'selected' : '' }}>Active</option>
                         <option value="inactive" {{ ($filters['status'] ?? '') === 'inactive' ? 'selected' : '' }}>Inactive</option>
                         <option value="pending" {{ ($filters['status'] ?? '') === 'pending' ? 'selected' : '' }}>Pending approval</option>
                         <option value="declined" {{ ($filters['status'] ?? '') === 'declined' ? 'selected' : '' }}>Declined</option>
                     </select>
                 </div>
-                <div class="col-md-2 d-flex gap-2">
-                    <button type="submit" class="btn btn-primary flex-fill">Search</button>
-                    <a href="{{ route('admin.users.index') }}" class="btn btn-outline-secondary">Reset</a>
+                <div class="col-lg-3 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary flex-fill text-nowrap">Search</button>
+                    <a href="{{ route('admin.users.index') }}" class="btn btn-outline-secondary flex-fill text-nowrap">Reset</a>
                 </div>
             </div>
         </form>
@@ -61,8 +64,8 @@
             @csrf
             @method('DELETE')
         </form>
-        <div class="table-card">
-            <table class="table table-hover align-middle">
+        <div class="table-responsive">
+            <table class="table admin-table align-middle">
                 <thead>
                     <tr>
                         <th><input type="checkbox" id="select-all-users" aria-label="Select all users"></th>
@@ -116,8 +119,10 @@
                     @endforeach
                 </tbody>
             </table>
+            </div>
+            </div>
+            @include('dashboard.partials.admin-mobile-nav')
         </div>
-        </form>
     </div>
 </div>
 @endsection

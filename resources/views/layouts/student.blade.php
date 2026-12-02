@@ -2077,6 +2077,15 @@
             box-shadow: 0 5px 20px rgba(0,0,0,0.08);
             padding: 20px;
             text-align: center;
+            transition: box-shadow 0.2s ease, outline-color 0.2s ease, transform 0.2s ease;
+        }
+
+        .tutorial-card.notification-target,
+        .quiz-card.notification-target {
+            outline: 4px solid #f4bf00;
+            outline-offset: 3px;
+            box-shadow: 0 0 0 8px rgba(244, 191, 0, 0.18);
+            transform: translateY(-2px);
         }
     
         .tutorial-icon,

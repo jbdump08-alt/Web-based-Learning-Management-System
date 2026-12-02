@@ -1,12 +1,12 @@
-@extends('layouts.app')
+@extends('layouts.admin')
 
 @section('title', 'Edit User')
 
-@section('content')
-<div class="dashboard-layout" data-dashboard-shell data-sidebar-toggle-external>
+@section('admin-dashboard-content')
+<div class="student-dashboard-shell admin-dashboard-shell" data-dashboard-shell data-sidebar-toggle-external>
     @include('dashboard.sidebar')
 
-    <div class="dashboard-main">
+    <div class="dashboard-container">
         <div class="dashboard-header">
             <div>
                 <h1 class="dashboard-title">Edit User</h1>
@@ -15,7 +15,11 @@
             <a href="{{ route('admin.users.index') }}" class="btn btn-outline-secondary">Back to Users</a>
         </div>
 
-        <div class="form-card">
+        <div class="module-card">
+            <div class="module-header">
+                <h2 class="module-title">User Details</h2>
+            </div>
+            <div class="module-body">
             <form method="POST" action="{{ route('admin.users.update', $user) }}">
                 @csrf
                 @method('PUT')
@@ -71,7 +75,9 @@
 
                 <button type="submit" class="btn btn-primary">Save Changes</button>
             </form>
+            </div>
         </div>
     </div>
+    @include('dashboard.partials.admin-mobile-nav')
 </div>
 @endsection

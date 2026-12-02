@@ -942,7 +942,7 @@
 
             <div class="tutorial-grid">
                 @foreach ($tutorialVideos ?? [] as $tutorialVideo)
-                    <div class="tutorial-card">
+                    <div class="tutorial-card" id="tutorial-{{ $tutorialVideo->id }}" data-notification-item>
                         <div class="ratio ratio-16x9 mb-3">
                             <iframe src="{{ preg_replace('/^https?:\/\/(www\.)?youtube\.com\/watch\?v=/', 'https://www.youtube.com/embed/', preg_replace('/^https?:\/\/(www\.)?youtu\.be\//', 'https://www.youtube.com/embed/', $tutorialVideo->youtube_url)) }}" title="{{ $tutorialVideo->title }}" allowfullscreen></iframe>
                         </div>
@@ -976,7 +976,7 @@
                         $quizAttemptsExhausted = $attemptLimit > 0 && $attemptCount >= $attemptLimit;
                         $incompletePrerequisites = $incompletePrerequisitesByQuiz[$quiz->id] ?? collect();
                     @endphp
-                    <div class="quiz-card" data-live-quiz-module="{{ $quiz->learning_module_id }}" data-live-quiz-key="card-{{ $quiz->id }}">
+                    <div class="quiz-card" id="quiz-{{ $quiz->id }}" data-notification-item data-live-quiz-module="{{ $quiz->learning_module_id }}" data-live-quiz-key="card-{{ $quiz->id }}">
                         <div class="quiz-icon"><i class="fas fa-clipboard-question"></i></div>
                         <h4>{{ $quiz->title }}</h4>
                         <div class="quiz-meta">
@@ -1756,7 +1756,26 @@
                     lastModule = null;
                     showCourseCatalog();
                 }
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+                const targetModule = link.dataset.notificationModule;
+                const targetQuiz = link.dataset.notificationQuiz;
+                const targetTutorial = link.dataset.notificationTutorial;
+                if (targetModule) {
+                    openCourse(targetModule);
+                } else if (targetQuiz || targetTutorial) {
+                    const target = document.getElementById((targetQuiz ? 'quiz-' : 'tutorial-') + (targetQuiz || targetTutorial));
+                    target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    if (target) {
+                        target.classList.add('notification-target');
+                        window.setTimeout(function () {
+                            target.classList.remove('notification-target');
+                        }, 2500);
+                    }
+                } else {
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+                if (link.closest('.header-notifications') && link.hash) {
+                    window.history.replaceState(null, '', link.hash);
+                }
                 const notificationMenu = link.closest('.header-notifications');
                 if (notificationMenu) {
                     notificationMenu.open = false;

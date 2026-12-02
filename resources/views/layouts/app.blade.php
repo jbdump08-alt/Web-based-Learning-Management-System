@@ -84,7 +84,7 @@
                                 <h2>New modules</h2>
                                 <div data-notification-section="modules">
                                     @forelse ($recentModules as $module)
-                                        <a href="#modules" data-student-panel="modules" data-notification-id="module-{{ $module->id }}">{{ $module->name }}</a>
+                                        <a href="#course-{{ $module->id }}" data-student-panel="modules" data-notification-id="module-{{ $module->id }}" data-notification-module="{{ $module->id }}">{{ $module->name }}</a>
                                     @empty
                                         <p data-notification-empty>No new modules.</p>
                                     @endforelse
@@ -93,7 +93,7 @@
                                 <h2>New quizzes</h2>
                                 <div data-notification-section="new-quizzes">
                                     @forelse ($recentQuizzes as $quiz)
-                                        <a href="#quizzes" data-student-panel="quizzes" data-notification-id="new-quiz-{{ $quiz->id }}">{{ $quiz->title }}</a>
+                                        <a href="#quiz-{{ $quiz->id }}" data-student-panel="quizzes" data-notification-id="new-quiz-{{ $quiz->id }}" data-notification-quiz="{{ $quiz->id }}">{{ $quiz->title }}</a>
                                     @empty
                                         <p data-notification-empty>No new quizzes.</p>
                                     @endforelse
@@ -102,7 +102,7 @@
                                 <h2>Video tutorials</h2>
                                 <div data-notification-section="tutorials">
                                     @forelse ($recentTutorials as $tutorial)
-                                        <a href="#tutorials" data-student-panel="tutorials" data-notification-id="tutorial-{{ $tutorial->id }}">{{ $tutorial->title }}</a>
+                                        <a href="#tutorial-{{ $tutorial->id }}" data-student-panel="tutorials" data-notification-id="tutorial-{{ $tutorial->id }}" data-notification-tutorial="{{ $tutorial->id }}">{{ $tutorial->title }}</a>
                                     @empty
                                         <p data-notification-empty>No new tutorials.</p>
                                     @endforelse
@@ -111,7 +111,7 @@
                                 <h2>Upcoming quiz deadlines</h2>
                                 <div data-notification-section="quizzes">
                                     @forelse ($quizDeadlines as $deadline)
-                                        <a href="#calendar" data-student-panel="calendar" data-notification-id="quiz-{{ $deadline->id }}">
+                                        <a href="#quiz-{{ $deadline->id }}" data-student-panel="quizzes" data-notification-id="quiz-{{ $deadline->id }}" data-notification-quiz="{{ $deadline->id }}">
                                             {{ $deadline->title }} · {{ $deadline->deadline_at->format('M d') }}
                                         </a>
                                     @empty
@@ -120,7 +120,7 @@
                                 </div>
                             </div>
                         </details>
-                    @else
+                    @elseif (! $usesDashboardTheme)
                         <form method="POST" action="{{ route('logout') }}">
                             @csrf
                             <button type="submit" class="btn btn-outline-yellow">Logout</button>
@@ -222,8 +222,6 @@
                 relatedToggles.forEach(function (candidate) {
                     candidate.setAttribute('aria-expanded', String(isExpanded));
                 });
-                document.querySelector('[data-admin-more][aria-controls="' + sidebar?.id + '"]')
-                    ?.setAttribute('aria-expanded', String(isExpanded));
                 backdrop.hidden = isDesktop || !isExpanded;
                 document.body.classList.toggle('sidebar-navigation-open', !isDesktop && isExpanded);
                 sidebar?.setAttribute('aria-hidden', String(!isDesktop && !isExpanded));
@@ -252,7 +250,7 @@
                 if (restoreFocus) {
                     const visibleToggle = relatedToggles.find(function (candidate) {
                         return candidate.getClientRects().length > 0;
-                    }) || document.querySelector('[data-admin-more][aria-controls="' + sidebar?.id + '"]');
+                    });
                     visibleToggle?.focus();
                 }
             };

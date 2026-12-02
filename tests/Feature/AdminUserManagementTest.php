@@ -70,8 +70,8 @@ class AdminUserManagementTest extends TestCase
         $response->assertSee('class="sidebar-toggle navbar-sidebar-toggle"', false);
         $response->assertSee('aria-controls="admin-sidebar"', false);
         $response->assertSee('class="admin-mobile-nav"', false);
-        $response->assertSee('aria-label="Admin quick navigation"', false);
-        $response->assertSee('data-admin-more', false);
+        $response->assertSee('aria-label="Admin navigation"', false);
+        $response->assertDontSee('data-admin-more', false);
         $response->assertSee('<style>', false);
         $response->assertSee('.admin-sidebar', false);
     }
@@ -87,7 +87,7 @@ class AdminUserManagementTest extends TestCase
             ->assertSee('aria-controls="admin-sidebar"', false);
     }
 
-    public function test_admin_dashboard_displays_registered_accounts(): void
+    public function test_user_management_page_displays_registered_accounts(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
         User::factory()->create([
@@ -101,7 +101,7 @@ class AdminUserManagementTest extends TestCase
             'role' => 'instructor',
         ]);
 
-        $response = $this->actingAs($admin)->get(route('dashboard.admin'));
+        $response = $this->actingAs($admin)->get(route('admin.users.index'));
 
         $response->assertOk();
         $response->assertSee('Registered Student');
@@ -325,6 +325,9 @@ class AdminUserManagementTest extends TestCase
         $response = $this->actingAs($admin)->get(route('dashboard.admin'));
 
         $response->assertOk();
+        $this->assertSame(1, $response->viewData('studentCount'));
+        $this->assertSame(1, $response->viewData('instructorCount'));
+        $response->assertSee('Active Students')->assertSee('Active Instructors');
         $this->assertSame([
             'active_students' => 1,
             'inactive_students' => 1,
@@ -333,9 +336,11 @@ class AdminUserManagementTest extends TestCase
             'student_total' => 2,
             'completed_topics' => 1,
             'in_progress_topics' => 1,
-            'completed_percentage' => 50,
-            'in_progress_percentage' => 50,
-            'progress_total' => 2,
+            'not_started_topics' => 4,
+            'completed_percentage' => 17,
+            'in_progress_percentage' => 17,
+            'not_started_percentage' => 66,
+            'progress_total' => 6,
         ], $response->viewData('analytics'));
     }
 

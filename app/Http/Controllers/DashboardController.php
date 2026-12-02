@@ -53,6 +53,9 @@ class DashboardController extends Controller
         $instructorQualifications = $user->role === 'instructor'
             ? $this->instructorQualifications($user)
             : collect();
+        $instructorTutorialVideos = $user->role === 'instructor'
+            ? TutorialVideo::where('user_id', $user->id)->latest()->get()
+            : collect();
 
         return match ($user->role) {
             'admin' => View::make('dashboard.admin', $this->adminDashboardData($user)),
@@ -65,7 +68,8 @@ class DashboardController extends Controller
                 'courseEditorUploadSection' => null,
                 'courseEditorUploadType' => null,
                 ...$this->instructorQualificationData($user, $instructorModules, $instructorStudents, $instructorQualifications),
-                'tutorialVideos' => TutorialVideo::latest()->get(),
+                'tutorialVideos' => $instructorTutorialVideos,
+                'videoCount' => $this->instructorVideoCount($instructorModules, $instructorTutorialVideos),
                 'quizzes' => ($instructorQuizzes = Quiz::where('user_id', $user->id)->latest()->get()),
                 'studentCount' => $instructorStudents->count(),
                 'students' => $instructorStudents,
@@ -763,6 +767,7 @@ class DashboardController extends Controller
         $courseEditorUploadType = $request->query('module_type');
         $students = User::where('role', 'student')->where('is_approved', true)->where('is_active', true)->orderBy('name')->get();
         $qualifications = $this->instructorQualifications(auth()->user());
+        $tutorialVideos = TutorialVideo::where('user_id', auth()->id())->latest()->get();
         abort_if(
             $courseEditorUploadType !== null
                 && ! in_array($courseEditorUploadType, ['introduction', 'basic', 'common', 'core', 'INTRODUCTION', 'BASIC COMPETENCIES', 'COMMON COMPETENCIES', 'CORE COMPETENCIES'], true),
@@ -779,7 +784,8 @@ class DashboardController extends Controller
             'courseEditorUploadSection' => $courseEditorUploadSection,
             'courseEditorUploadType' => $courseEditorUploadType,
             ...$this->instructorQualificationData(auth()->user(), $learningModules, $students, $qualifications),
-            'tutorialVideos' => TutorialVideo::where('user_id', auth()->id())->latest()->get(),
+            'tutorialVideos' => $tutorialVideos,
+            'videoCount' => $this->instructorVideoCount($learningModules, $tutorialVideos),
             'quizzes' => $quizzes,
             'studentCount' => $students->count(),
             'students' => $students,
@@ -788,6 +794,16 @@ class DashboardController extends Controller
             'unassignedStudents' => User::where('role', 'student')->where('is_approved', true)->where('is_active', true)->whereDoesntHave('instructorBatchesForStudent', fn ($query) => $query->where('instructor_id', auth()->id()))->orderBy('name')->get(),
             'studentAttemptsByStudent' => $this->instructorAttemptsByStudent($quizzes->pluck('id')),
         ]);
+    }
+
+    private function instructorVideoCount(Collection $learningModules, Collection $tutorialVideos): int
+    {
+        $videoTopics = $learningModules->sum(
+            fn (LearningModule $module) => $module->topics->where('type', 'video')->count(),
+        );
+        $uploadedVideoModules = $learningModules->where('content_type', 'video')->count();
+
+        return $videoTopics + $uploadedVideoModules + $tutorialVideos->count();
     }
 
     private function instructorAttemptsByStudent(Collection $quizIds): Collection
@@ -1285,6 +1301,22 @@ class DashboardController extends Controller
         return redirect()->to(route('dashboard.instructor') . '#quiz-access')->with('success', 'Quiz lock status updated.');
     }
 
+    public function updateQuizDeadline(Request $request, Quiz $quiz)
+    {
+        Gate::authorize('manage', $quiz);
+
+        $data = $request->validate([
+            'deadline_at' => ['nullable', 'date', 'after:now'],
+        ]);
+
+        $quiz->update([
+            'deadline_at' => $data['deadline_at'] ?? null,
+        ]);
+
+        return redirect()->route('dashboard.instructor.quizzes.manage', $quiz)
+            ->with('success', $quiz->deadline_at ? 'Quiz deadline extended.' : 'Quiz deadline removed.');
+    }
+
     public function destroyQuiz(Quiz $quiz)
     {
         Gate::authorize('manage', $quiz);
@@ -1415,12 +1447,15 @@ class DashboardController extends Controller
         return View::make('dashboard.instructor-quiz', [
             'user' => auth()->user(),
             'quiz' => $quiz,
+            'quizHasAttempts' => $quiz->attempts()->exists(),
+            'canEditQuestions' => ! $quiz->is_published && ! $quiz->attempts()->exists(),
         ]);
     }
 
     public function storeQuizQuestion(Request $request, Quiz $quiz, ActivityLogger $activityLogger)
     {
         Gate::authorize('manage', $quiz);
+        abort_if($quiz->is_published || $quiz->attempts()->exists(), 403, 'Create a new quiz to change published questions.');
         $request->merge(InputSanitizer::clean($request->all()));
         $data = $this->validateQuizQuestion($request->all());
         if (! empty($data['linked_topic_id'])) {
@@ -1453,6 +1488,7 @@ class DashboardController extends Controller
     public function destroyQuizQuestion(Quiz $quiz, \App\Models\QuizQuestion $question, ActivityLogger $activityLogger)
     {
         Gate::authorize('manage', $quiz);
+        abort_if($quiz->is_published || $quiz->attempts()->exists(), 403, 'Create a new quiz to change published questions.');
         abort_unless($question->quiz_id === $quiz->id, 404);
 
         DB::transaction(function () use ($quiz, $question, $activityLogger): void {
@@ -1791,12 +1827,22 @@ class DashboardController extends Controller
                 ->where('is_approved', true))
             ->latest('opened_at')
             ->get();
-        $activityCount = $moduleActivity->count();
         $studentTotal = $students->count();
         $activeStudents = $students->where('is_active', true)->count();
         $inactiveStudents = $studentTotal - $activeStudents;
-        $completedTopics = $moduleActivity->whereNotNull('completed_at')->count();
-        $inProgressTopics = $activityCount - $completedTopics;
+        $availableLessonIds = $learningModules
+            ->where('is_locked', false)
+            ->flatMap(fn (LearningModule $module) => $module->topics
+                ->where('type', '!=', 'quiz')
+                ->pluck('id'));
+        $lessonProgress = $moduleActivity->whereIn('learning_module_topic_id', $availableLessonIds);
+        $completedTopics = $lessonProgress->whereNotNull('completed_at')->count();
+        $inProgressTopics = $lessonProgress->count() - $completedTopics;
+        $progressTotal = $availableLessonIds->count() * $studentTotal;
+        $notStartedTopics = max(0, $progressTotal - $completedTopics - $inProgressTopics);
+        $activePercentage = $studentTotal ? (int) round(($activeStudents / $studentTotal) * 100) : 0;
+        $completedPercentage = $progressTotal ? (int) round(($completedTopics / $progressTotal) * 100) : 0;
+        $inProgressPercentage = $progressTotal ? (int) round(($inProgressTopics / $progressTotal) * 100) : 0;
 
         return [
             'user' => $user,
@@ -1805,22 +1851,28 @@ class DashboardController extends Controller
             'quizzes' => Quiz::with('instructor')->latest()->get(),
             'students' => $students,
             'users' => $users,
-            'instructorCount' => $users->where('role', 'instructor')->count(),
+            'studentCount' => $students->where('is_active', true)->count(),
+            'instructorCount' => $users
+                ->where('role', 'instructor')
+                ->where('is_approved', true)
+                ->where('is_active', true)
+                ->count(),
             'activeCourseCount' => $learningModules->count(),
-            'completionRate' => $activityCount
-                ? (int) round(($completedTopics / $activityCount) * 100)
-                : 0,
             'analytics' => [
                 'active_students' => $activeStudents,
                 'inactive_students' => $inactiveStudents,
-                'active_percentage' => $studentTotal ? (int) round(($activeStudents / $studentTotal) * 100) : 0,
-                'inactive_percentage' => $studentTotal ? (int) round(($inactiveStudents / $studentTotal) * 100) : 0,
+                'active_percentage' => $activePercentage,
+                'inactive_percentage' => $studentTotal ? 100 - $activePercentage : 0,
                 'student_total' => $studentTotal,
                 'completed_topics' => $completedTopics,
                 'in_progress_topics' => $inProgressTopics,
-                'completed_percentage' => $activityCount ? (int) round(($completedTopics / $activityCount) * 100) : 0,
-                'in_progress_percentage' => $activityCount ? (int) round(($inProgressTopics / $activityCount) * 100) : 0,
-                'progress_total' => $activityCount,
+                'not_started_topics' => $notStartedTopics,
+                'completed_percentage' => $completedPercentage,
+                'in_progress_percentage' => $inProgressPercentage,
+                'not_started_percentage' => $progressTotal
+                    ? max(0, 100 - $completedPercentage - $inProgressPercentage)
+                    : 0,
+                'progress_total' => $progressTotal,
             ],
             'quizAttempts' => QuizAttempt::with(['student', 'quiz.learningModule'])
                 ->whereHas('student', fn ($query) => $query->where('role', 'student'))

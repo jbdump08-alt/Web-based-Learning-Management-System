@@ -797,6 +797,117 @@ class QuizTest extends TestCase
         $this->assertDatabaseCount('quizzes', 0);
     }
 
+    public function test_instructor_can_reopen_a_quiz_after_its_deadline(): void
+    {
+        $instructor = User::factory()->create(['role' => 'instructor']);
+        $otherInstructor = User::factory()->create(['role' => 'instructor']);
+        $student = User::factory()->create(['role' => 'student']);
+        $module = $this->createLearningModule($instructor);
+        $quiz = $this->createQuiz($instructor, $module, 'Expired Safety Quiz', false, true);
+        $quiz->update(['deadline_at' => now()->subMinute()]);
+        $this->createQuestion($quiz, 'identification', 'What should you wear?', null, 'Apron');
+
+        $this->actingAs($student)
+            ->get(route('dashboard.student.quizzes.take', $quiz))
+            ->assertNotFound();
+
+        $this->actingAs($otherInstructor)
+            ->patch(route('dashboard.instructor.quizzes.deadline', $quiz), [
+                'deadline_at' => now()->addDay()->format('Y-m-d\TH:i'),
+            ])
+            ->assertForbidden();
+
+        $newDeadline = now()->addDay()->startOfMinute();
+        $this->actingAs($instructor)
+            ->patch(route('dashboard.instructor.quizzes.deadline', $quiz), [
+                'deadline_at' => $newDeadline->format('Y-m-d\TH:i'),
+            ])
+            ->assertRedirect(route('dashboard.instructor.quizzes.manage', $quiz));
+
+        $this->assertEquals(
+            $newDeadline->format('Y-m-d H:i:s'),
+            $quiz->fresh()->deadline_at->format('Y-m-d H:i:s'),
+        );
+
+        $this->actingAs($student)
+            ->get(route('dashboard.student.quizzes.take', $quiz))
+            ->assertOk();
+
+        $this->actingAs($instructor)
+            ->patch(route('dashboard.instructor.quizzes.deadline', $quiz), [
+                'deadline_at' => '',
+            ])
+            ->assertRedirect(route('dashboard.instructor.quizzes.manage', $quiz));
+
+        $this->assertNull($quiz->fresh()->deadline_at);
+    }
+
+    public function test_questions_are_final_after_a_student_attempts_the_quiz(): void
+    {
+        $instructor = User::factory()->create(['role' => 'instructor']);
+        $student = User::factory()->create(['role' => 'student']);
+        $module = $this->createLearningModule($instructor);
+        $quiz = $this->createQuiz($instructor, $module, 'Finalized Quiz', false, true);
+        $question = $this->createQuestion($quiz, 'identification', 'Original question?', null, 'Original');
+        QuizAttempt::create([
+            'quiz_id' => $quiz->id,
+            'student_id' => $student->id,
+            'total_questions' => 1,
+            'correct_answers' => 1,
+            'percentage' => 100,
+            'passed' => true,
+            'submitted_at' => now(),
+        ]);
+
+        $this->actingAs($instructor)
+            ->get(route('dashboard.instructor.quizzes.manage', $quiz))
+            ->assertOk()
+            ->assertDontSee('Add a question')
+            ->assertSee('Questions cannot be changed because students have already taken this quiz.', false);
+
+        $this->actingAs($instructor)
+            ->post(route('dashboard.instructor.quizzes.questions.store', $quiz), [
+                'type' => 'identification',
+                'prompt' => 'New question?',
+                'correct_answer' => 'New',
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($instructor)
+            ->delete(route('dashboard.instructor.quizzes.questions.destroy', [$quiz, $question]))
+            ->assertForbidden();
+
+        $this->assertDatabaseCount('quiz_questions', 1);
+    }
+
+    public function test_questions_are_final_after_a_quiz_is_published(): void
+    {
+        $instructor = User::factory()->create(['role' => 'instructor']);
+        $module = $this->createLearningModule($instructor);
+        $quiz = $this->createQuiz($instructor, $module, 'Published Quiz', false, true);
+        $question = $this->createQuestion($quiz, 'identification', 'Original question?', null, 'Original');
+
+        $this->actingAs($instructor)
+            ->get(route('dashboard.instructor.quizzes.manage', $quiz))
+            ->assertOk()
+            ->assertDontSee('Add a question')
+            ->assertSee('Questions cannot be changed after a quiz is published.', false);
+
+        $this->actingAs($instructor)
+            ->post(route('dashboard.instructor.quizzes.questions.store', $quiz), [
+                'type' => 'identification',
+                'prompt' => 'New question?',
+                'correct_answer' => 'New',
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($instructor)
+            ->delete(route('dashboard.instructor.quizzes.questions.destroy', [$quiz, $question]))
+            ->assertForbidden();
+
+        $this->assertDatabaseCount('quiz_questions', 1);
+    }
+
     public function test_student_quiz_score_is_saved_and_shown_to_the_quiz_instructor(): void
     {
         $instructor = User::factory()->create(['role' => 'instructor']);

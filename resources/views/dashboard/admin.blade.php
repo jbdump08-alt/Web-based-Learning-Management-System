@@ -16,23 +16,18 @@
         <div class="stats-container admin-panel-section" data-admin-section="dashboard">
                 <div class="stat-card">
                 <div class="stat-icon"><i class="fas fa-graduation-cap"></i></div>
-                <div class="stat-number">{{ $students->count() }}</div>
-                <div class="stat-label">Total Students</div>
+                    <div class="stat-number">{{ $studentCount }}</div>
+                    <div class="stat-label">Active Students</div>
             </div>
             <div class="stat-card">
                 <div class="stat-icon"><i class="fas fa-chalkboard-user"></i></div>
                 <div class="stat-number">{{ $instructorCount }}</div>
-                <div class="stat-label">Total Instructors</div>
+                    <div class="stat-label">Active Instructors</div>
             </div>
             <div class="stat-card">
                 <div class="stat-icon"><i class="fas fa-book"></i></div>
                 <div class="stat-number">{{ $activeCourseCount }}</div>
                 <div class="stat-label">Learning Modules</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-icon"><i class="fas fa-chart-line"></i></div>
-                <div class="stat-number">{{ $completionRate }}%</div>
-                <div class="stat-label">Lesson Completion Rate</div>
             </div>
         </div>
 
@@ -49,9 +44,11 @@
                         $inactivePercentage = $analytics['inactive_percentage'];
                         $completedTopics = $analytics['completed_topics'];
                         $inProgressTopics = $analytics['in_progress_topics'];
+                        $notStartedTopics = $analytics['not_started_topics'];
                         $progressTotal = $analytics['progress_total'];
                         $completedPercentage = $analytics['completed_percentage'];
                         $inProgressPercentage = $analytics['in_progress_percentage'];
+                        $notStartedPercentage = $analytics['not_started_percentage'];
                     @endphp
                     <div class="progress-section">
                         <div class="progress-label"><span>Active Students</span><strong>{{ $activeStudents }} ({{ $activePercentage }}%)</strong></div>
@@ -76,7 +73,7 @@
                         <div class="progress"><div class="progress-bar progress-neutral" style="width: {{ $inProgressPercentage }}%;"></div></div>
                     </div>
                     <div class="progress-section">
-                        <p class="admin-note mb-0">{{ $progressTotal }} tracked student lesson record{{ $progressTotal === 1 ? '' : 's' }}.</p>
+                        <p class="admin-note mb-0">{{ $progressTotal }} available student lesson{{ $progressTotal === 1 ? '' : 's' }} across approved accounts.</p>
                     </div>
                 </div>
             </div>
@@ -306,69 +303,8 @@
             </div>
         </div>
 
-        <h3 class="admin-section-title admin-panel-section" id="user-management" data-admin-section="user-management"><i class="fas fa-user-cog"></i> User Management</h3>
-        <div class="module-card admin-panel admin-panel-section" data-admin-section="user-management">
-            <div class="module-header"><h4 class="module-title">Manage LMS Users</h4></div>
-            <div class="module-body">
-                <div class="d-flex gap-2 mb-3">
-                    <a href="{{ route('admin.users.create') }}" class="btn btn-primary"><i class="fas fa-user-plus"></i> Add User</a>
-                    <button type="submit" form="dashboard-bulk-delete-users" class="btn btn-danger">Delete Selected</button>
-                </div>
-                <form method="GET" action="{{ route('admin.users.index') }}" class="mb-4">
-                    <div class="row g-2">
-                        <div class="col-md-6"><input type="search" name="search" class="form-control" placeholder="Search by name or email" aria-label="Search users"></div>
-                        <div class="col-md-2"><select name="role" class="form-select" aria-label="Filter by role"><option value="">All roles</option><option value="student">Student</option><option value="instructor">Instructor</option><option value="admin">Admin</option></select></div>
-                        <div class="col-md-2"><select name="status" class="form-select" aria-label="Filter by status"><option value="">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="pending">Pending approval</option><option value="declined">Declined</option></select></div>
-                        <div class="col-md-2"><button type="submit" class="btn btn-primary w-100">Search</button></div>
-                    </div>
-                </form>
-                <form id="dashboard-bulk-delete-users" method="POST" action="{{ route('admin.users.destroy-selected') }}" onsubmit="return confirm('Delete the selected users?');">@csrf @method('DELETE')</form>
-                <div class="table-responsive">
-                    <table class="table admin-table align-middle">
-                        <thead><tr><th><input type="checkbox" id="dashboard-select-all-users" aria-label="Select all users"></th><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Created</th><th class="text-end">Actions</th></tr></thead>
-                        <tbody>
-                            @forelse ($users ?? [] as $managedUser)
-                                <tr>
-                                    <td><input type="checkbox" name="selected_users[]" value="{{ $managedUser->id }}" class="dashboard-user-checkbox" form="dashboard-bulk-delete-users" aria-label="Select {{ $managedUser->name }}"></td>
-                                    <td>{{ $managedUser->name }}</td><td>{{ $managedUser->email }}</td><td class="text-capitalize">{{ $managedUser->role }}</td>
-                                    <td><span class="badge {{ $managedUser->role === 'student' && $managedUser->is_rejected ? 'bg-danger' : ($managedUser->role === 'student' && ! $managedUser->is_approved ? 'bg-warning text-dark' : ($managedUser->is_active ? 'bg-success' : 'bg-secondary')) }}">{{ $managedUser->role === 'student' && $managedUser->is_rejected ? 'Declined' : ($managedUser->role === 'student' && ! $managedUser->is_approved ? 'Pending approval' : ($managedUser->is_active ? 'Active' : 'Inactive')) }}</span></td>
-                                    <td>{{ $managedUser->created_at->format('M d, Y') }}</td>
-                                    <td class="text-end"><a href="{{ route('admin.users.edit', $managedUser) }}" class="btn btn-sm btn-outline-secondary">Edit</a>
-                                        @if ($managedUser->id !== auth()->id())
-                                            <form method="POST" action="{{ route('admin.users.status', $managedUser) }}" class="d-inline-block">@csrf @method('PATCH')<button type="submit" class="btn btn-sm {{ ($managedUser->role === 'student' && (! $managedUser->is_approved || $managedUser->is_rejected)) || ! $managedUser->is_active ? 'btn-success' : 'btn-warning' }}">{{ $managedUser->role === 'student' && $managedUser->is_rejected ? 'Reopen review' : ($managedUser->role === 'student' && ! $managedUser->is_approved ? 'Approve' : ($managedUser->is_active ? 'Deactivate' : 'Activate')) }}</button></form>
-                                            <form method="POST" action="{{ route('admin.users.destroy', $managedUser) }}" class="d-inline-block">@csrf @method('DELETE')<button type="submit" class="btn btn-sm btn-danger">Delete</button></form>
-                                        @else
-                                            <span class="text-muted small">Current user</span>
-                                        @endif
-                                    </td>
-                                </tr>
-                            @empty
-                                <tr><td colspan="7" class="admin-note">No users found.</td></tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-
     </div>
-    <nav class="admin-mobile-nav" aria-label="Admin quick navigation">
-        <a href="#dashboard" data-admin-panel="dashboard">
-            <i class="fas fa-house" aria-hidden="true"></i><span>Home</span>
-        </a>
-        <a href="#courses" data-admin-panel="courses">
-            <i class="fas fa-book" aria-hidden="true"></i><span>Courses</span>
-        </a>
-        <a href="#reports" data-admin-panel="reports">
-            <i class="fas fa-chart-column" aria-hidden="true"></i><span>Reports</span>
-        </a>
-        <a href="#students" data-admin-panel="students">
-            <i class="fas fa-users" aria-hidden="true"></i><span>Students</span>
-        </a>
-        <button type="button" aria-controls="admin-sidebar" aria-expanded="false" data-admin-more>
-            <i class="fas fa-ellipsis" aria-hidden="true"></i><span>More</span>
-        </button>
-    </nav>
+    @include('dashboard.partials.admin-mobile-nav')
 </div>
 @endsection
 
@@ -378,8 +314,7 @@
         const links = document.querySelectorAll('[data-admin-panel]');
         const sections = document.querySelectorAll('[data-admin-section]');
         const header = document.querySelector('.student-dashboard-shell .dashboard-header');
-        const validPanels = ['dashboard', 'reports', 'students', 'pending-approvals', 'courses', 'user-management', 'settings'];
-        const selectAllUsers = document.getElementById('dashboard-select-all-users');
+        const validPanels = ['dashboard', 'reports', 'students', 'pending-approvals', 'courses', 'settings'];
         const studentFilter = document.getElementById('admin-student-filter');
         const reportForm = document.getElementById('admin-report-form');
         const reportStatus = document.getElementById('admin-report-status');
@@ -399,17 +334,8 @@
             'module-activity': { tableId: 'module-activity-table', title: 'Module Activity' },
             'at-risk-students': { tableId: 'at-risk-students-table', title: 'Students Needing Attention' }
         };
-        const moreButton = document.querySelector('[data-admin-more]');
         const sidebar = document.getElementById('admin-sidebar');
         const sidebarToggle = document.querySelector('.navbar-sidebar-toggle[aria-controls="admin-sidebar"]');
-
-        if (selectAllUsers) {
-            selectAllUsers.addEventListener('change', function () {
-                document.querySelectorAll('.dashboard-user-checkbox').forEach(function (checkbox) {
-                    checkbox.checked = selectAllUsers.checked;
-                });
-            });
-        }
 
         function filterStudentTables() {
             document.querySelectorAll('[data-student-filter-empty]').forEach(function (message) {
@@ -598,19 +524,10 @@
                 }
                 if (sidebar) {
                     document.querySelector('.admin-dashboard-shell').classList.remove('sidebar-open');
-                    moreButton?.setAttribute('aria-expanded', 'false');
                     sidebarToggle?.setAttribute('aria-expanded', 'false');
                 }
             });
         });
-
-        if (moreButton) {
-            moreButton.addEventListener('click', function () {
-                const isOpen = document.querySelector('.admin-dashboard-shell').classList.toggle('sidebar-open');
-                moreButton.setAttribute('aria-expanded', String(isOpen));
-                sidebarToggle?.setAttribute('aria-expanded', String(isOpen));
-            });
-        }
 
         document.querySelectorAll('[data-export-table]').forEach(function (button) {
             button.addEventListener('click', function () {

@@ -22,9 +22,22 @@
     }
 
     .instructor-dashboard-shell {
+        width: 100%;
+        min-width: 0;
         display: flex;
         min-height: auto;
         background-image: none !important;
+        box-sizing: border-box;
+    }
+
+    .instructor-dashboard-shell:not(.is-ready) [data-instructor-section] {
+        display: none !important;
+    }
+
+    .instructor-dashboard-shell > .dashboard-container,
+    .instructor-dashboard-shell > .sidebar {
+        min-width: 0;
+        box-sizing: border-box;
     }
 
     .sidebar {
@@ -76,8 +89,11 @@
 
     .dashboard-container {
         flex: 1;
+        width: 100%;
         padding: 30px;
         min-height: auto;
+        min-width: 0;
+        overflow-x: clip;
     }
 
     .page-container {
@@ -2476,6 +2492,23 @@
         .netacad-nav-arrow {
             display: none;
         }
+
+        @media (min-width: 1025px) {
+            .instructor-dashboard-shell {
+                display: grid;
+                grid-template-columns: 260px minmax(0, 1fr);
+                align-items: stretch;
+            }
+
+            .instructor-dashboard-shell > .sidebar {
+                position: sticky;
+                width: 260px;
+            }
+
+            .instructor-dashboard-shell > .dashboard-container {
+                width: auto;
+            }
+        }
     }
 
     @media (max-width: 992px) {
@@ -4018,7 +4051,7 @@
             <li>
                 <form method="POST" action="{{ route('logout') }}">
                     @csrf
-                    <button type="submit"> <i class="fas fa-sign-out-alt sidebar-icon"></i>Logout</button>
+                    <button type="submit"><i class="fas fa-sign-out-alt sidebar-icon"></i>Logout</button>
                 </form>
             </li>
         </ul>
@@ -4141,7 +4174,7 @@
 
             <div class="stat-card warning">
                 <div class="stat-icon"><i class="fas fa-video"></i></div>
-                <div class="stat-number">{{ $tutorialVideos->count() }}</div>
+                <div class="stat-number">{{ $videoCount ?? 0 }}</div>
                 <div class="stat-label">Videos Uploaded</div>
             </div>
 
@@ -4315,8 +4348,6 @@
                             @foreach ($modulePageSections as $section)
                                 <section class="module-page instructor-module-page bartending-module-page" data-instructor-module-page="{{ $section['pageSlug'] }}" data-course-editor-section-id="{{ $introBar->id }}" hidden>
                                     <nav class="module-breadcrumb" aria-label="Breadcrumb">
-                                        <button type="button" data-instructor-back-module-list><i class="fas fa-arrow-left" aria-hidden="true"></i> My courses</button>
-                                        <span aria-hidden="true">&gt;</span>
                                         <span>{{ $introBar->title }} · {{ $section['overviewTitle'] ?? $section['title'] }}</span>
                                     </nav>
                                     <div class="course-catalog-grid module-unit-grid">
@@ -5136,7 +5167,10 @@
                                 · {{ $quiz->questions->count() }} {{ \Illuminate\Support\Str::plural('question', $quiz->questions->count()) }}
                             </div>
                             @if ($quiz->deadline_at)
-                                <div class="text-muted small">Submit by {{ $quiz->deadline_at->format('M d, Y g:i A') }}</div>
+                                <div class="{{ $quiz->deadline_at->isPast() ? 'text-danger' : 'text-muted' }} small">
+                                    {{ $quiz->deadline_at->isPast() ? 'Deadline passed' : 'Submit by' }}
+                                    {{ $quiz->deadline_at->format('M d, Y g:i A') }}
+                                </div>
                             @endif
                         </div>
                         <div class="quiz-access-actions">
@@ -5660,6 +5694,7 @@
             'quiz-access': 'quizzes',
         }[initialInstructorSection] || initialInstructorSection;
         showInstructorPanel(['course-editor', 'upload', 'manage', 'videos', 'quizzes', 'progress', 'profile'].includes(initialInstructorPanel) ? initialInstructorPanel : 'dashboard');
+        document.querySelector('.instructor-dashboard-shell')?.classList.add('is-ready');
         if (['module-access', 'quiz-access'].includes(initialInstructorSection)) {
             document.getElementById(initialInstructorSection)?.scrollIntoView({ block: 'start' });
         }

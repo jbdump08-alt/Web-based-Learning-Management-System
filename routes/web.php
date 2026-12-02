@@ -66,6 +66,7 @@ Route::middleware(['auth', PreventDashboardCaching::class])->group(function () {
         Route::delete('dashboard/instructor/batches/{batch}/students/{student}', [DashboardController::class, 'removeStudentFromBatch'])->name('dashboard.instructor.batches.students.destroy');
         Route::delete('dashboard/instructor/quizzes/{quiz}/questions/{question}', [DashboardController::class, 'destroyQuizQuestion'])->name('dashboard.instructor.quizzes.questions.destroy');
         Route::patch('dashboard/instructor/quizzes/{quiz}/publish', [DashboardController::class, 'toggleQuizPublished'])->name('dashboard.instructor.quizzes.publish');
+        Route::patch('dashboard/instructor/quizzes/{quiz}/deadline', [DashboardController::class, 'updateQuizDeadline'])->name('dashboard.instructor.quizzes.deadline');
         Route::patch('dashboard/instructor/modules/{learningModule}/lock', [DashboardController::class, 'toggleModuleLock'])->name('dashboard.instructor.modules.lock');
         Route::patch('dashboard/instructor/modules/{learningModule}', [DashboardController::class, 'updateModule'])->name('dashboard.instructor.modules.update');
         Route::post('dashboard/instructor/modules/{learningModule}/topics', [DashboardController::class, 'storeModuleTopic'])->name('dashboard.instructor.module-topics.store');
